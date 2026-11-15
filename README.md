@@ -1,5 +1,9 @@
 # vcf-ops-mpb-mcp
 
+![vcf-ops-mpb-mcp](assets/social-preview.png)
+
+![Node.js](https://img.shields.io/badge/node-%3E%3D18.17-3fb6a8) ![License: MIT](https://img.shields.io/badge/license-MIT-3fb6a8) ![VCF Operations](https://img.shields.io/badge/VCF%20Operations-9.x-1f3348)
+
 An MCP server for the **VCF Operations Management Pack Builder (MPB)**. Any MCP client (Claude, Cursor, VS Code, a local model) can design, test, verify, install and export REST management packs, without the built-in AI Assistant and with any LLM you choose.
 
 > **Unsupported API.** MPB is driven through `/suite-api/internal/mpbuilder/*`, an internal VCF Operations API that is undocumented and can change between releases. Broadcom support does not cover MPB. Use in labs and for community packs; pin to a tested VCF Operations build.
@@ -48,6 +52,12 @@ git clone https://github.com/imtrinity94/vcf-ops-mpb-mcp.git
 cd vcf-ops-mpb-mcp && npm install
 ```
 
+Or run it straight from GitHub without cloning:
+
+```bash
+npx -y github:imtrinity94/vcf-ops-mpb-mcp
+```
+
 ### Claude Desktop / Claude Code
 
 ```json
@@ -81,6 +91,31 @@ cd vcf-ops-mpb-mcp && npm install
 | `MPB_DESIGNS_DIR` | `./mpb-designs` | Where exports go and relative imports resolve |
 | `VCFOPS_TIMEOUT_MS` | `120000` | Per-request timeout |
 | `MPB_MAX_OUTPUT_CHARS` | `60000` | Truncate large tool results |
+
+Claude Code, one line:
+
+```bash
+claude mcp add vcf-ops-mpb -e VCFOPS_HOST=ops.vmw.lab -e VCFOPS_USER=admin -e VCFOPS_PASSWORD='********' -e VCFOPS_INSECURE_TLS=true -- npx -y github:imtrinity94/vcf-ops-mpb-mcp
+```
+
+## How it works
+
+```
+AI agent (any LLM) ──MCP/stdio──▶ vcf-ops-mpb-mcp ──HTTPS + vRealizeOpsToken──▶ VCF Operations
+                                                    X-Ops-API-use-unsupported   /suite-api/internal/mpbuilder/*
+                                                                                    │
+                                     design JSON in git ◀── export / import ──────┘
+```
+
+Pipeline: create or import design → set source → add requests, objects, relationships, events → source test (saved into the design) → collection preview → verify → install → export.
+
+## Development
+
+```bash
+npm test   # runs the MCP server against an in-memory VCF Operations mock
+```
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Typical prompts
 

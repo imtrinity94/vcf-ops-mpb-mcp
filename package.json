@@ -37,5 +37,13 @@
   ],
   "engines": {
     "node": ">=18.17"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/imtrinity94/vcf-ops-mpb-mcp.git"
+  },
+  "homepage": "https://github.com/imtrinity94/vcf-ops-mpb-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/imtrinity94/vcf-ops-mpb-mcp/issues"
   }
 }
