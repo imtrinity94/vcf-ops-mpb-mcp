@@ -1,0 +1,279 @@
+// Management Pack Builder API (VCF Operations 9.x, /suite-api/internal/mpbuilder/*).
+// The API is undocumented and unsupported; shapes follow the community research in
+// sentania-labs/vcf-content-factory (MIT) plus defensive handling where it is uncertain.
+
+import { credentialList } from './envelope.js';
+import { VcfOpsError } from './client.js';
+
+const MPB = '/internal/mpbuilder';
+export const SECTIONS = ['requests', 'objects', 'relationships', 'events'];
+const TERMINAL_ACTION = /COMPLETED|SUCCESS|FAIL|ERROR|CANCEL|ABORT|TIMEOUT/i;
+const ACTION_OK = /COMPLETED_SUCCESSFULLY|^SUCCESS|^COMPLETED$/i;
+
+export class MpbApi {
+  constructor(client, { sleep } = {}) {
+    this.c = client;
+    this.sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  // ---- designs -------------------------------------------------------------
+  listDesigns() { return this.c.get(`${MPB}/designs`); }
+  getDesign(id) { return this.c.get(`${MPB}/designs/${enc(id)}`); }
+  getStatus(id) { return this.c.get(`${MPB}/designs/${enc(id)}/status`); }
+
+  createDesign({ name, description = '', type = 'HTTP' }) {
+    return this.c.post(`${MPB}/designs`, { id: null, name, description, type });
+  }
+
+  // PUT /designs/{id} accepts only the summary shape (name/description/type/version).
+  async updateDesignInfo(id, patch) {
+    const current = await this.getDesign(id);
+    const body = {
+      id,
+      name: patch.name ?? current?.name,
+      description: patch.description ?? current?.description ?? '',
+      type: patch.type ?? current?.type ?? 'HTTP',
+      version: patch.version ?? current?.version,
+    };
+    return this.c.put(`${MPB}/designs/${enc(id)}`, body);
+  }
+
+  // Query-param form only: the path-param DELETE /designs/{id} answers 500.
+  deleteDesigns(ids) { return this.c.del(`${MPB}/designs`, { id: ids }); }
+
+  importDesign(envelope) { return this.c.post(`${MPB}/designs/import`, envelope); }
+
+  // Works only once the design is VALID (otherwise 403, apiErrorCode 1518).
+  exportDesign(id) {
+    return this.c.get(`${MPB}/designs/export`, { id, userWillVerifySensitiveInfo: true });
+  }
+
+  // ---- source --------------------------------------------------------------
+  getSource(id) { return this.c.get(`${MPB}/designs/${enc(id)}/source`); }
+  getSourceSummary(id) { return this.c.get(`${MPB}/designs/${enc(id)}/source/summary`); }
+  getSourceConfiguration(id) { return this.c.get(`${MPB}/designs/${enc(id)}/source/configuration`); }
+  putSourceConfiguration(id, payload) { return this.c.put(`${MPB}/designs/${enc(id)}/source/configuration`, payload); }
+
+  // POST answers "already exists" when a source is bound; PUT replaces it.
+  async setSource(id, source) {
+    try {
+      return { mode: 'created', result: await this.c.post(`${MPB}/designs/${enc(id)}/source`, source) };
+    } catch (err) {
+      if (err instanceof VcfOpsError && err.status >= 400 && err.status < 500 && /exist/i.test(JSON.stringify(err.body ?? ''))) {
+        return { mode: 'replaced', result: await this.c.put(`${MPB}/designs/${enc(id)}/source`, source) };
+      }
+      throw err;
+    }
+  }
+
+  replaceSource(id, source) { return this.c.put(`${MPB}/designs/${enc(id)}/source`, source); }
+
+  // ---- requests / objects / relationships / events -------------------------
+  listSection(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}`); }
+  getSectionItem(id, section, itemId) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/${enc(itemId)}`); }
+  getSectionDefault(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/default`); }
+  createSectionItem(id, section, payload) { return this.c.post(`${MPB}/designs/${enc(id)}/${section}`, payload); }
+  updateSectionItem(id, section, payload) { return this.c.put(`${MPB}/designs/${enc(id)}/${section}`, payload); }
+  deleteSectionItems(id, section, ids) { return this.c.del(`${MPB}/designs/${enc(id)}/${section}`, { id: ids }); }
+
+  // ---- helpers ---------------------------------------------------------------
+  listExistingObjectTypes() { return this.c.get(`${MPB}/existingobjecttypes`); }
+  getExistingObjectType(adapterKindKey, resourceKindKey) {
+    return this.c.get(`${MPB}/existingobjecttypes/details`, { adapterKindKey, resourceKindKey });
+  }
+  testRegex(regex, sample) { return this.c.post(`${MPB}/testregex`, { regex, sample }); }
+  listCollectors() { return this.c.get('/api/collectors'); }
+
+  // ---- jobs ----------------------------------------------------------------
+  submitJob(id, payload) { return this.c.request('POST', `${MPB}/designs/${enc(id)}/jobs`, { body: payload }); }
+  latestPreviewJob(id) { return this.c.get(`${MPB}/designs/${enc(id)}/jobs/collectionpreview/latest`); }
+  verifyDesign(id, jobId) { return this.c.request('PUT', `${MPB}/designs/${enc(id)}/verifyDesign/${enc(jobId)}`, { body: {} }); }
+  actionStatus(actionId) { return this.c.get(`/api/actions/${enc(actionId)}/status`, { detail: true }); }
+
+  // Turns a job/action response into { status, ok, result, errorMessage, raw }.
+  // Polls /api/actions/{id}/status when the job is still running.
+  async resolveJob(response, { timeoutMs = 180000, intervalMs = 3000 } = {}) {
+    let body = response?.json ?? response;
+    const direct = extractActionResult(body);
+    if (direct !== undefined || isTerminal(body)) return normalizeJob(body, direct);
+
+    const actionId = body?.actionId || body?.id;
+    if (!actionId) return normalizeJob(body, undefined);
+
+    const deadline = Date.now() + timeoutMs;
+    let last = body;
+    while (Date.now() < deadline) {
+      try {
+        last = await this.actionStatus(actionId);
+      } catch (err) {
+        if (err instanceof VcfOpsError && err.status === 404) {
+          return { ...normalizeJob(body, undefined), note: `Job ${actionId} has no /api/actions status entry; it may run asynchronously inside MPB.` };
+        }
+        throw err;
+      }
+      if (isTerminal(last)) return normalizeJob(last, extractActionResult(last));
+      await this.sleep(intervalMs);
+    }
+    return { ...normalizeJob(last, extractActionResult(last)), timedOut: true, jobId: actionId };
+  }
+
+  async pickCollectorUuid(preferred) {
+    if (preferred) return preferred;
+    const data = await this.listCollectors();
+    const list = data?.collector || data?.collectors || (Array.isArray(data) ? data : []);
+    const up = list.find((c) => /UP|ONLINE|OK/i.test(String(c.state || c.status || ''))) || list[0];
+    const uuid = up?.uuId || up?.uuid || up?.collectorUuid;
+    if (!uuid) throw new VcfOpsError('Could not find a collector UUID via GET /api/collectors; pass collectorId explicitly.');
+    return uuid;
+  }
+
+  // Source test: GET_SESSION (only when session auth is configured) then TEST_CONNECTION.
+  // A successful test response must be written back into source.testRequest.response,
+  // otherwise the design stays INVALID even after a good test.
+  async testSource(id, { collectorId, credentials = {}, persist = true, trustedCertificates = [], timeoutMs } = {}) {
+    const steps = [];
+    const source = await this.getSource(id);
+    const live = structuredClone(source);
+
+    live.configuration = live.configuration || {};
+    live.configuration.collectorId = await this.pickCollectorUuid(collectorId || live.configuration.collectorId);
+    steps.push({ step: 'collector', collectorId: live.configuration.collectorId });
+
+    const missingCreds = [];
+    for (const cred of credentialList(live)) {
+      const label = cred.label || cred.key || cred.name;
+      if (label && credentials[label] !== undefined) cred.value = credentials[label];
+      else if (cred.sensitive && (cred.value === undefined || cred.value === null || cred.value === '')) missingCreds.push(label);
+    }
+    if (missingCreds.length) steps.push({ step: 'credentials', warning: `No value given for sensitive credential(s): ${missingCreds.join(', ')}. The test will use whatever MPB already stores, if anything.` });
+
+    const sessionHolder = live.authentication?.sessionSettings ? live.authentication : (live.sessionSettings ? live : null);
+    const job = (testType) => ({ jobType: 'TEST_SOURCE', type: 'HTTP', testType, source: live, additionalTrustedCertificates: trustedCertificates });
+
+    if (sessionHolder?.sessionSettings?.getSession) {
+      const res = await this.resolveJob(await this.submitJob(id, job('GET_SESSION')), { timeoutMs });
+      steps.push({ step: 'GET_SESSION', ...summarizeJob(res) });
+      if (!res.ok) return { ok: false, steps };
+      sessionHolder.sessionSettings.getSession.response = { result: res.result };
+    }
+
+    const conn = await this.resolveJob(await this.submitJob(id, job('TEST_CONNECTION')), { timeoutMs });
+    steps.push({ step: 'TEST_CONNECTION', ...summarizeJob(conn) });
+    if (!conn.ok) return { ok: false, steps };
+
+    if (persist) {
+      live.testRequest = live.testRequest || {};
+      live.testRequest.response = { result: conn.result };
+      await this.replaceSource(id, live);
+      steps.push({ step: 'persist', note: 'Wrote the test response into source.testRequest.response.' });
+    }
+    return { ok: true, steps, result: conn.result };
+  }
+
+  async runRequest(id, request, { timeoutMs } = {}) {
+    const res = await this.resolveJob(await this.submitJob(id, { jobType: 'REQUEST', request }), { timeoutMs });
+    return res;
+  }
+
+  // COLLECTION_PREVIEW needs logLevel, or the job fails with "Unexpected value for 'logLevel'".
+  async collectionPreview(id, { logLevel = 'INFO', wait = true, timeoutMs = 300000 } = {}) {
+    const submitted = await this.submitJob(id, { jobType: 'COLLECTION_PREVIEW', logLevel });
+    const body = submitted.json || {};
+    let jobId = body.id || body.jobId;
+    if (!jobId) {
+      const latest = await this.latestPreviewJob(id).catch(() => null);
+      jobId = latest?.jobId;
+    }
+    if (!wait) return { jobId, submitted: body };
+    const resolved = await this.resolveJob(body, { timeoutMs });
+    return { jobId: jobId || resolved.jobId, ...resolved };
+  }
+
+  async verify(id, jobId) {
+    let useJob = jobId;
+    if (!useJob) {
+      const latest = await this.latestPreviewJob(id);
+      useJob = latest?.jobId;
+      if (!useJob) throw new VcfOpsError('No collection preview job found for this design. Run mpb_collection_preview first.');
+    }
+    const res = await this.verifyDesign(id, useJob);
+    return { jobId: useJob, httpStatus: res.status, verify: res.json ?? res.text };
+  }
+
+  async install(id, { wait = true, timeoutMs = 900000, intervalMs = 5000 } = {}) {
+    const started = await this.c.post(`${MPB}/designs/${enc(id)}/install`, {});
+    const deploymentId = started?.id;
+    if (!wait || !deploymentId) return { deploymentId, status: started?.status, started };
+    const deadline = Date.now() + timeoutMs;
+    let last = started;
+    while (Date.now() < deadline) {
+      last = await this.installStatus(id, deploymentId);
+      if (last && !/IN_PROGRESS|RUNNING|PENDING|QUEUED/i.test(String(last.status))) {
+        return { deploymentId, status: last.status, errorMessage: last.errorMessage, deployment: last };
+      }
+      await this.sleep(intervalMs);
+    }
+    return { deploymentId, status: last?.status, timedOut: true, deployment: last };
+  }
+
+  installStatus(id, deploymentId) {
+    return this.c.get(`${MPB}/designs/${enc(id)}/install/${enc(deploymentId)}`);
+  }
+}
+
+export function designIsValid(status) {
+  return /^(VALID|VERIFIED)$/i.test(String(status?.status || ''));
+}
+
+export function statusErrors(status) {
+  const out = [];
+  for (const section of ['designInfo', 'source', 'requests', 'objects', 'events', 'relationships', 'configuration']) {
+    for (const e of status?.[section]?.errors || []) out.push({ section, refId: e.refId, error: e.error });
+  }
+  return out;
+}
+
+function enc(v) { return encodeURIComponent(String(v)); }
+
+function isTerminal(body) {
+  const s = body?.status || body?.state || body?.taskState;
+  return !!s && TERMINAL_ACTION.test(String(s)) && !/IN_PROGRESS|RUNNING/i.test(String(s));
+}
+
+function extractActionResult(body) {
+  const raw = body?.actionResult ?? body?.result?.actionResult ?? body?.details?.actionResult;
+  if (raw === undefined || raw === null) {
+    if (body && (body.responseCode !== undefined || body.dataModelLists)) return body;
+    return undefined;
+  }
+  if (typeof raw !== 'string') return raw;
+  try {
+    const decoded = Buffer.from(raw, 'base64').toString('utf8');
+    return JSON.parse(decoded);
+  } catch {
+    try { return JSON.parse(raw); } catch { return raw; }
+  }
+}
+
+function normalizeJob(body, result) {
+  const status = body?.status || body?.state || body?.taskState || (result ? 'COMPLETED' : 'UNKNOWN');
+  const code = result?.responseCode;
+  const httpOk = code === undefined || (code >= 200 && code < 300);
+  const statusOk = ACTION_OK.test(String(status)) || (!body?.status && result !== undefined);
+  const errorMessage = body?.errorMessage || result?.errorMessage || undefined;
+  return { status, ok: statusOk && httpOk && !errorMessage, result, errorMessage, raw: body };
+}
+
+export function summarizeJob(job) {
+  const r = job?.result;
+  return {
+    status: job?.status,
+    ok: job?.ok,
+    responseCode: r?.responseCode,
+    errorMessage: job?.errorMessage,
+    attributesFound: Array.isArray(r?.dataModelLists) ? r.dataModelLists.reduce((n, l) => n + (l?.attributes?.length || 0), 0) : undefined,
+    bodyPreview: typeof r?.body === 'string' ? r.body.slice(0, 400) : undefined,
+    note: job?.note,
+    timedOut: job?.timedOut,
+  };
+}

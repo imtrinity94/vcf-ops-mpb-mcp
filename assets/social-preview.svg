@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f1722"/>
+      <stop offset="1" stop-color="#16263a"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+  <rect x="80" y="96" width="6" height="128" fill="#3fb6a8"/>
+  <text x="110" y="148" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="30" fill="#8fa3b8" letter-spacing="3">VCF OPERATIONS · MCP SERVER</text>
+  <text x="108" y="218" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="76" font-weight="bold" fill="#f2f5f8">vcf-ops-mpb-mcp</text>
+  <text x="110" y="290" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" fill="#c9d4df">Build management packs with Management Pack Builder</text>
+  <text x="110" y="336" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34" fill="#c9d4df">from any AI agent. Designs as code, no LLM lock-in.</text>
+  <g font-family="DejaVu Sans Mono, Menlo, monospace" font-size="24" fill="#e6edf3">
+    <g transform="translate(110,430)">
+      <rect width="170" height="56" rx="8" fill="#1f3348" stroke="#2f4a66"/><text x="85" y="36" text-anchor="middle">design</text>
+      <path d="M180 28h40" stroke="#3fb6a8" stroke-width="3"/><path d="M214 21l10 7-10 7z" fill="#3fb6a8"/>
+      <g transform="translate(232,0)"><rect width="170" height="56" rx="8" fill="#1f3348" stroke="#2f4a66"/><text x="85" y="36" text-anchor="middle">test</text></g>
+      <path d="M412 28h40" stroke="#3fb6a8" stroke-width="3"/><path d="M446 21l10 7-10 7z" fill="#3fb6a8"/>
+      <g transform="translate(464,0)"><rect width="170" height="56" rx="8" fill="#1f3348" stroke="#2f4a66"/><text x="85" y="36" text-anchor="middle">verify</text></g>
+      <path d="M644 28h40" stroke="#3fb6a8" stroke-width="3"/><path d="M678 21l10 7-10 7z" fill="#3fb6a8"/>
+      <g transform="translate(696,0)"><rect width="170" height="56" rx="8" fill="#1f3348" stroke="#2f4a66"/><text x="85" y="36" text-anchor="middle">install</text></g>
+      <path d="M876 28h40" stroke="#3fb6a8" stroke-width="3"/><path d="M910 21l10 7-10 7z" fill="#3fb6a8"/>
+      <g transform="translate(928,0)"><rect width="170" height="56" rx="8" fill="#16413d" stroke="#3fb6a8"/><text x="85" y="36" text-anchor="middle" fill="#bff0e8">export</text></g>
+    </g>
+  </g>
+  <text x="110" y="580" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="24" fill="#6f8399">github.com/imtrinity94/vcf-ops-mpb-mcp</text>
+  <text x="1170" y="580" text-anchor="end" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="24" fill="#6f8399">Node.js · MIT</text>
+</svg>
