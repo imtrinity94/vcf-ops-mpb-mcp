@@ -2,7 +2,7 @@
 
 ![vcf-ops-mpb-mcp](assets/social-preview.png)
 
-![Node.js](https://img.shields.io/badge/node-%3E%3D18.17-3fb6a8) ![License: MIT](https://img.shields.io/badge/license-MIT-3fb6a8) ![VCF Operations](https://img.shields.io/badge/VCF%20Operations-9.x-1f3348)
+[![npm](https://img.shields.io/npm/v/vcf-ops-mpb-mcp?color=3fb6a8)](https://www.npmjs.com/package/vcf-ops-mpb-mcp) ![Node.js](https://img.shields.io/badge/node-%3E%3D18.17-3fb6a8) ![License: MIT](https://img.shields.io/badge/license-MIT-3fb6a8) ![VCF Operations](https://img.shields.io/badge/VCF%20Operations-9.x-1f3348)
 
 An MCP server for the **VCF Operations Management Pack Builder (MPB)**. Any MCP client (Claude, Cursor, VS Code, a local model) can design, test, verify, install and export REST management packs, without the built-in AI Assistant and with any LLM you choose.
 
@@ -48,15 +48,11 @@ Resource `mpb://guide` explains the pipeline and the API's quirks to the agent.
 Requires Node.js 18.17 or later, and a VCF Operations 9.x account with the Developer Center / Management Pack Builder privilege.
 
 ```bash
-git clone https://github.com/imtrinity94/vcf-ops-mpb-mcp.git
-cd vcf-ops-mpb-mcp && npm install
+npx -y vcf-ops-mpb-mcp          # run without installing
+npm install -g vcf-ops-mpb-mcp  # or install the vcf-ops-mpb-mcp command
 ```
 
-Or run it straight from GitHub without cloning:
-
-```bash
-npx -y github:imtrinity94/vcf-ops-mpb-mcp
-```
+From source: `git clone https://github.com/imtrinity94/vcf-ops-mpb-mcp.git && cd vcf-ops-mpb-mcp && npm install`.
 
 ### Claude Desktop / Claude Code
 
@@ -64,8 +60,8 @@ npx -y github:imtrinity94/vcf-ops-mpb-mcp
 {
   "mcpServers": {
     "vcf-ops-mpb": {
-      "command": "node",
-      "args": ["/path/to/vcf-ops-mpb-mcp/src/cli.js"],
+      "command": "npx",
+      "args": ["-y", "vcf-ops-mpb-mcp"],
       "env": {
         "VCFOPS_HOST": "ops.vmw.lab",
         "VCFOPS_USER": "admin",
@@ -95,7 +91,7 @@ npx -y github:imtrinity94/vcf-ops-mpb-mcp
 Claude Code, one line:
 
 ```bash
-claude mcp add vcf-ops-mpb -e VCFOPS_HOST=ops.vmw.lab -e VCFOPS_USER=admin -e VCFOPS_PASSWORD='********' -e VCFOPS_INSECURE_TLS=true -- npx -y github:imtrinity94/vcf-ops-mpb-mcp
+claude mcp add vcf-ops-mpb -e VCFOPS_HOST=ops.vmw.lab -e VCFOPS_USER=admin -e VCFOPS_PASSWORD='********' -e VCFOPS_INSECURE_TLS=true -- npx -y vcf-ops-mpb-mcp
 ```
 
 ## How it works
