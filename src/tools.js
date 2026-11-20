@@ -5,7 +5,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { VcfOpsError, truncate } from './client.js';
 import { isEnvelope, sanitizeForImport, scrubSecrets, summarizeEnvelope } from './envelope.js';
-import { SECTIONS, designIsValid, statusErrors, summarizeJob } from './mpb.js';
+import { SECTIONS, designIsValid, statusCounts, statusErrors, summarizeJob } from './mpb.js';
 
 const section = z.enum(SECTIONS).describe('Design section: requests, objects, relationships or events');
 const designId = z.string().min(1).describe('MPB design UUID (see mpb_list_designs)');
@@ -176,7 +176,7 @@ export function registerTools(server, { api, config }) {
 
   tool('mpb_set_source', {
     title: 'Set the design source',
-    description: 'Creates or replaces the HTTP source (configuration with baseApiPath and collectorId, authentication with creds and optional sessionSettings, globalHeaders, testRequest). Pass the live GET /source shape, not the export envelope\'s source.source shape.',
+    description: 'Creates or replaces the HTTP source. Accepts the live GET /source shape or the export envelope\'s source.source shape; it is normalised to the live write shape (type markers, configuration.hostname/port/sslSetting, authentication.credentials, default configurationFields).',
     input: { designId, source: z.record(z.string(), z.any()).describe('HttpSource object') },
     write: true,
   }, async ({ designId: id, source }) => api.setSource(id, source));
@@ -267,7 +267,7 @@ export function registerTools(server, { api, config }) {
     input: {
       designId,
       collectorId: z.string().optional().describe('Collector uuId; default = first UP collector'),
-      credentials: z.record(z.string(), z.string()).optional().describe('Credential values by label, e.g. {"username":"x","password":"y"}. Never stored by this server.'),
+      credentials: z.record(z.string(), z.string()).optional().describe('Credential values by label, e.g. {"username":"x"}. Prefer MPB_CRED_<LABEL> environment variables (e.g. MPB_CRED_API_TOKEN) so secrets never pass through the chat. Never stored by this server.'),
       persist: z.boolean().optional().describe('Write the test response back into the source (default true)'),
       trustedCertificates: z.array(z.string()).optional().describe('Extra PEM certificates to trust for this test'),
     },
@@ -395,11 +395,7 @@ function designList(data) {
 }
 
 function counts(status) {
-  const out = {};
-  for (const s of ['source', 'requests', 'objects', 'relationships', 'events', 'configuration']) {
-    if (status?.[s]?.itemCount !== undefined) out[s] = status[s].itemCount;
-  }
-  return out;
+  return statusCounts(status);
 }
 
 function slug(name) {

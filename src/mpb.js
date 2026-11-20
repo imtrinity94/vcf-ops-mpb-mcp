@@ -2,7 +2,7 @@
 // The API is undocumented and unsupported; shapes follow the community research in
 // sentania-labs/vcf-content-factory (MIT) plus defensive handling where it is uncertain.
 
-import { credentialList } from './envelope.js';
+import { credentialList, normalizeSource } from './envelope.js';
 import { VcfOpsError } from './client.js';
 
 const MPB = '/internal/mpbuilder';
@@ -11,8 +11,9 @@ const TERMINAL_ACTION = /COMPLETED|SUCCESS|FAIL|ERROR|CANCEL|ABORT|TIMEOUT/i;
 const ACTION_OK = /COMPLETED_SUCCESSFULLY|^SUCCESS|^COMPLETED$/i;
 
 export class MpbApi {
-  constructor(client, { sleep } = {}) {
+  constructor(client, { sleep, env } = {}) {
     this.c = client;
+    this.env = env || process.env;
     this.sleep = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
@@ -22,7 +23,7 @@ export class MpbApi {
   getStatus(id) { return this.c.get(`${MPB}/designs/${enc(id)}/status`); }
 
   createDesign({ name, description = '', type = 'HTTP' }) {
-    return this.c.post(`${MPB}/designs`, { id: null, name, description, type });
+    return this.c.post(`${MPB}/designs`, { id: null, name, description: cleanDescription(description), type });
   }
 
   // PUT /designs/{id} accepts only the summary shape (name/description/type/version).
@@ -31,7 +32,7 @@ export class MpbApi {
     const body = {
       id,
       name: patch.name ?? current?.name,
-      description: patch.description ?? current?.description ?? '',
+      description: cleanDescription(patch.description ?? current?.description ?? ''),
       type: patch.type ?? current?.type ?? 'HTTP',
       version: patch.version ?? current?.version,
     };
@@ -55,7 +56,8 @@ export class MpbApi {
   putSourceConfiguration(id, payload) { return this.c.put(`${MPB}/designs/${enc(id)}/source/configuration`, payload); }
 
   // POST answers "already exists" when a source is bound; PUT replaces it.
-  async setSource(id, source) {
+  async setSource(id, input) {
+    const source = normalizeSource(input);
     try {
       return { mode: 'created', result: await this.c.post(`${MPB}/designs/${enc(id)}/source`, source) };
     } catch (err) {
@@ -140,11 +142,15 @@ export class MpbApi {
     steps.push({ step: 'collector', collectorId: live.configuration.collectorId });
 
     const missingCreds = [];
+    const fromEnv = [];
     for (const cred of credentialList(live)) {
       const label = cred.label || cred.key || cred.name;
+      const envValue = label ? this.env[credentialEnvName(label)] : undefined;
       if (label && credentials[label] !== undefined) cred.value = credentials[label];
+      else if (envValue !== undefined && envValue !== '') { cred.value = envValue; fromEnv.push(credentialEnvName(label)); }
       else if (cred.sensitive && (cred.value === undefined || cred.value === null || cred.value === '')) missingCreds.push(label);
     }
+    if (fromEnv.length) steps.push({ step: 'credentials', note: `Using values from ${fromEnv.join(', ')}.` });
     if (missingCreds.length) steps.push({ step: 'credentials', warning: `No value given for sensitive credential(s): ${missingCreds.join(', ')}. The test will use whatever MPB already stores, if anything.` });
 
     const sessionHolder = live.authentication?.sessionSettings ? live.authentication : (live.sessionSettings ? live : null);
@@ -154,7 +160,8 @@ export class MpbApi {
       const res = await this.resolveJob(await this.submitJob(id, job('GET_SESSION')), { timeoutMs });
       steps.push({ step: 'GET_SESSION', ...summarizeJob(res) });
       if (!res.ok) return { ok: false, steps };
-      sessionHolder.sessionSettings.getSession.response = { result: res.result };
+      // Live shape stores the response flat ({responseCode, headers, ...}); the export envelope wraps it in {result}.
+      sessionHolder.sessionSettings.getSession.response = flatResponse(res.result);
     }
 
     const conn = await this.resolveJob(await this.submitJob(id, job('TEST_CONNECTION')), { timeoutMs });
@@ -163,7 +170,7 @@ export class MpbApi {
 
     if (persist) {
       live.testRequest = live.testRequest || {};
-      live.testRequest.response = { result: conn.result };
+      live.testRequest.response = flatResponse(conn.result);
       await this.replaceSource(id, live);
       steps.push({ step: 'persist', note: 'Wrote the test response into source.testRequest.response.' });
     }
@@ -222,18 +229,58 @@ export class MpbApi {
 }
 
 export function designIsValid(status) {
-  return /^(VALID|VERIFIED)$/i.test(String(status?.status || ''));
+  return /^(VALID|VERIFIED)$/i.test(String(status?.status || status?.designStatus?.status || ''));
+}
+
+// VCF Operations 9.1.1 returns {status, installStatus, sections:[{key, errors[], itemCount}]}
+// with keys DESIGN_INFO, SOURCE, HTTP_REQUESTS, OBJECTS, EVENTS, RELATIONSHIPS, CONFIGURATION.
+// Older builds used one property per section; both are read.
+const SECTION_KEYS = {
+  DESIGN_INFO: 'designInfo', SOURCE: 'source', HTTP_REQUESTS: 'requests', REQUESTS: 'requests',
+  OBJECTS: 'objects', EVENTS: 'events', RELATIONSHIPS: 'relationships', CONFIGURATION: 'configuration',
+};
+
+export function statusSections(status) {
+  const s = status?.designStatus || status;
+  if (Array.isArray(s?.sections)) {
+    return s.sections.map((x) => ({ section: SECTION_KEYS[x.key] || String(x.key).toLowerCase(), errors: x.errors || [], itemCount: x.itemCount }));
+  }
+  return ['designInfo', 'source', 'requests', 'objects', 'events', 'relationships', 'configuration']
+    .filter((k) => s?.[k])
+    .map((k) => ({ section: k, errors: s[k].errors || [], itemCount: s[k].itemCount }));
 }
 
 export function statusErrors(status) {
   const out = [];
-  for (const section of ['designInfo', 'source', 'requests', 'objects', 'events', 'relationships', 'configuration']) {
-    for (const e of status?.[section]?.errors || []) out.push({ section, refId: e.refId, error: e.error });
+  for (const sec of statusSections(status)) {
+    for (const e of sec.errors) out.push({ section: sec.section, refId: e.refId, error: e.error });
   }
   return out;
 }
 
+export function statusCounts(status) {
+  const out = {};
+  for (const sec of statusSections(status)) if (sec.itemCount !== undefined) out[sec.section] = sec.itemCount;
+  return out;
+}
+
 function enc(v) { return encodeURIComponent(String(v)); }
+
+// MPB 9.1.1 rejects descriptions with hyphens, colons and most punctuation
+// ("contains illegal characters"). Letters, digits, spaces, . , ( ) are accepted.
+export function cleanDescription(text) {
+  return String(text ?? '').replace(/[^A-Za-z0-9 .,()]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 5000);
+}
+
+function flatResponse(result) {
+  if (result && typeof result === 'object' && !Array.isArray(result)) return { headers: [], ...result };
+  return { responseCode: 200, headers: [], body: typeof result === 'string' ? result : JSON.stringify(result ?? '') };
+}
+
+// Credential label "api_token" -> MPB_CRED_API_TOKEN
+export function credentialEnvName(label) {
+  return `MPB_CRED_${String(label).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+}
 
 function isTerminal(body) {
   const s = body?.status || body?.state || body?.taskState;

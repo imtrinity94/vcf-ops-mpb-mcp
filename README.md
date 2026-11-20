@@ -84,6 +84,7 @@ From source: `git clone https://github.com/imtrinity94/vcf-ops-mpb-mcp.git && cd
 | `VCFOPS_INSECURE_TLS` | `false` | Accept self-signed lab certificates |
 | `VCFOPS_CA_FILE` | – | PEM file to trust instead |
 | `MPB_READ_ONLY` | `false` | Hide every write tool |
+| `MPB_CRED_<LABEL>` | – | Value for a design credential, e.g. `MPB_CRED_API_TOKEN` for label `api_token`. Used by source tests when no value is passed, so secrets never go through the chat |
 | `MPB_DESIGNS_DIR` | `./mpb-designs` | Where exports go and relative imports resolve |
 | `VCFOPS_TIMEOUT_MS` | `120000` | Per-request timeout |
 | `MPB_MAX_OUTPUT_CHARS` | `60000` | Truncate large tool results |
@@ -122,7 +123,7 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-v1.0.0 is tested against an in-memory mock that follows the documented MPB behaviour (`npm test`). Still to check on a live VCF Operations 9.1.1 lab: the exact response shapes of preview jobs and the per-section POST bodies. Use `mpb_api_call` to look at raw responses if a tool's summary looks wrong.
+Tested live against VCF Operations 9.1.1 (connection, collectors, design create, source write, status). v1.0.0 was tested against an in-memory mock that follows the documented MPB behaviour (`npm test`). Still to check on a live VCF Operations 9.1.1 lab: the exact response shapes of preview jobs and the per-section POST bodies. Use `mpb_api_call` to look at raw responses if a tool's summary looks wrong.
 
 ## Credits
 

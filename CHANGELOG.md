@@ -2,6 +2,18 @@
 
 All notable changes to this project are listed here, newest first.
 
+## 1.0.1 — 2026-11-20
+
+First fixes from live testing against VCF Operations 9.1.1.
+
+- Design status: read the 9.1.1 shape (`sections[]` keyed `SOURCE`, `HTTP_REQUESTS`, …). Validation errors and item counts were previously reported empty.
+- Source writes: `mpb_set_source` now adds the `type: "HTTP"` markers and converts export-style sources (`creds`, bare `baseApiPath`) to the live write shape. Without them MPB answered a bare 400 "Unknown error when executing request".
+- Source test: saved responses use the live flat shape (`{responseCode, headers, …}`) instead of the export envelope's `{result: …}` wrapper; live `credentials` list is filled before the export-style `creds`.
+- Credentials: `mpb_test_source` and `mpb_ship` read missing values from `MPB_CRED_<LABEL>` environment variables (e.g. `MPB_CRED_API_TOKEN`), so secrets stay on the machine running the server.
+- Descriptions: hyphens, colons and other punctuation are replaced before create/update; MPB 9.1.1 rejects them as "illegal characters".
+- Export: credential values are removed from both the live and export credential lists before writing the file.
+- Test mock follows the 9.1.1 status shape, source type markers and description rule.
+
 ## 1.0.0 — 2026-11-15
 
 - First release: MCP server for the VCF Operations Management Pack Builder (`/suite-api/internal/mpbuilder/*`).

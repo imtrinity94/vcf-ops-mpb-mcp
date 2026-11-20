@@ -19,19 +19,22 @@ export function createMockVcfOps() {
   const statusOf = (d) => {
     const sourceErrors = [];
     if (!d.source) sourceErrors.push({ refId: null, error: 'Design must contain configured source' });
-    else if (!d.source.testRequest?.response?.result) sourceErrors.push({ refId: d.source.id, error: 'Source requires environment test response after import.' });
+    else if (!d.source.testRequest?.response?.result && d.source.testRequest?.response?.responseCode === undefined) sourceErrors.push({ refId: d.source.id, error: 'Source requires environment test response after import.' });
     const objectErrors = d.objects.length ? [] : [{ refId: null, error: 'Design must contain at least one object' }];
     const valid = !sourceErrors.length && !objectErrors.length;
+    // Same shape as VCF Operations 9.1.1: sections[] keyed DESIGN_INFO, SOURCE, HTTP_REQUESTS, ...
     return {
       status: valid ? (d.verified ? 'VERIFIED' : 'VALID') : 'INVALID',
       installStatus: d.installStatus,
-      designInfo: { errors: [], itemCount: 1 },
-      source: { errors: sourceErrors, itemCount: d.source ? 1 : 0 },
-      requests: { errors: [], itemCount: d.requests.length },
-      objects: { errors: objectErrors, itemCount: d.objects.length },
-      events: { errors: [], itemCount: d.events.length },
-      relationships: { errors: [], itemCount: d.relationships.length },
-      configuration: { errors: [], itemCount: 0 },
+      sections: [
+        { key: 'DESIGN_INFO', errors: [], itemCount: 1 },
+        { key: 'SOURCE', errors: sourceErrors, itemCount: d.source ? 1 : 0 },
+        { key: 'HTTP_REQUESTS', errors: [], itemCount: d.requests.length },
+        { key: 'OBJECTS', errors: objectErrors, itemCount: d.objects.length },
+        { key: 'EVENTS', errors: [], itemCount: d.events.length },
+        { key: 'RELATIONSHIPS', errors: [], itemCount: d.relationships.length },
+        { key: 'CONFIGURATION', errors: [], itemCount: 0 },
+      ],
     };
   };
 
@@ -71,14 +74,17 @@ export function createMockVcfOps() {
 
     if (rest === 'designs') {
       if (method === 'GET') return json(200, { designSummaries: [...state.designs.values()].map((d) => ({ ...d.info, designStatus: statusOf(d) })) });
-      if (method === 'POST') { const d = newDesign(body); state.designs.set(d.info.id, d); return json(201, { id: d.info.id }); }
+      if (method === 'POST') {
+        if (/[^A-Za-z0-9 .,()]/.test(body.description || '')) return json(400, { message: 'Invalid input format.', moreInformation: [{ name: 'errorMessage', value: 'The design description exceeds the limit of 5000 characters or contains illegal characters.' }] });
+        const d = newDesign(body); state.designs.set(d.info.id, d); return json(201, { id: d.info.id });
+      }
       if (method === 'DELETE') { u.searchParams.getAll('id').forEach((i) => state.designs.delete(i)); return json(200); }
     }
     if (rest === 'designs/import' && method === 'POST') {
       if (!Array.isArray(body?.events) || body.events.some((e) => !e.event)) return json(400, { message: 'Invalid input format.' });
       const dd = body.design.design || body.design;
       const d = newDesign(dd);
-      d.source = { ...body.source.source, testRequest: { ...body.source.source.testRequest, response: undefined } };
+      d.source = { ...body.source.source, authentication: { ...body.source.source.authentication, credentials: body.source.source.authentication?.creds || [] }, testRequest: { ...body.source.source.testRequest, response: undefined } };
       for (const s of ['requests', 'objects', 'relationships', 'events']) d[s] = body[s].map((w) => Object.values(w)[0]);
       state.designs.set(d.info.id, d);
       return json(201, { id: d.info.id });
@@ -110,7 +116,11 @@ export function createMockVcfOps() {
     if (sub === 'status') return json(200, statusOf(d));
     if (sub === 'source') {
       if (method === 'GET') return d.source ? json(200, d.source) : json(422, { message: 'no source' });
-      if (method === 'POST') { if (d.source) return json(400, { message: 'Source already exists' }); d.source = { ...body, id: uuid() }; return json(201, { id: d.source.id }); }
+      if (method === 'POST') {
+        if (d.source) return json(400, { message: 'Source already exists' });
+        if (body.type !== 'HTTP' || body.configuration?.type !== 'HTTP' || body.authentication?.type !== 'HTTP') return json(400, { message: 'Invalid input format.', moreInformation: [{ name: 'errorMessage', value: 'Unknown error when executing request' }] });
+        d.source = { ...body, id: uuid() }; return json(201, { id: d.source.id });
+      }
       if (method === 'PUT') { d.source = body; return json(200, { id: body.id }); }
     }
     if (sub === 'source/summary') return json(200, { hostname: 'target', path: d.source?.configuration?.baseApiPath });
@@ -127,7 +137,7 @@ export function createMockVcfOps() {
     if (sub === 'jobs' && method === 'POST') {
       if (body.jobType === 'TEST_SOURCE') {
         if (body.source?.configuration?.collectorId !== 'col-uuid-1') return json(400, { message: 'No collector found with UUID null' });
-        const pw = (body.source.authentication?.creds || []).find((c) => c.label === 'password')?.value;
+        const pw = (body.source.authentication?.credentials || body.source.authentication?.creds || []).find((c) => c.label === 'password')?.value;
         if (pw !== 'target-secret') return json(200, { status: 'COMPLETED_SUCCESSFULLY', actionResult: b64({ responseCode: 401, errorMessage: 'Unauthorized' }) });
         const id = uuid();
         state.actions.set(id, { polls: 0, result: { responseCode: 200, body: '{"ok":true}', dataModelLists: [{ attributes: [{ key: 'ok' }] }] } });

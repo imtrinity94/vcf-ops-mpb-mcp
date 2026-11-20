@@ -7,7 +7,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/index.js';
 import { loadConfig } from '../src/config.js';
-import { sanitizeForImport, scrubSecrets } from '../src/envelope.js';
+import { normalizeSource, sanitizeForImport, scrubSecrets } from '../src/envelope.js';
+import { cleanDescription, credentialEnvName, statusErrors } from '../src/mpb.js';
 import { createMockVcfOps, sampleEnvelope } from './mock-vcfops.js';
 
 async function connect(envOverrides = {}) {
@@ -43,6 +44,20 @@ test('sanitizer wraps bare items and strips flat-format fields', () => {
   assert.equal(envelope.objects[0].object.metricSets[0].objectBinding, undefined);
   assert.equal(envelope.type, 'HTTP');
   assert.ok(changes.length >= 3);
+});
+
+test('9.1.1 helpers: description cleaning, env names, sections status, source shape', () => {
+  assert.equal(cleanDescription('Monitors vRO: health, plug-ins.'), 'Monitors vRO health, plug ins.');
+  assert.equal(credentialEnvName('api_token'), 'MPB_CRED_API_TOKEN');
+  const errs = statusErrors({ status: 'INCOMPLETE', sections: [{ key: 'SOURCE', errors: [{ error: 'Design must contain configured source' }], itemCount: 0 }] });
+  assert.deepEqual(errs, [{ section: 'source', refId: undefined, error: 'Design must contain configured source' }]);
+  const src = normalizeSource({ configuration: { baseApiPath: 'api' }, authentication: { credentialType: 'CUSTOM', creds: [{ label: 'password', sensitive: true }] } });
+  assert.equal(src.type, 'HTTP');
+  assert.equal(src.configuration.type, 'HTTP');
+  assert.equal(src.authentication.type, 'HTTP');
+  assert.equal(src.authentication.credentials[0].usage, '${authentication.credentials.password}');
+  assert.equal(src.configuration.sslSetting, 'VERIFY');
+  assert.equal(src.configuration.configurationFields.length, 7);
 });
 
 test('scrubSecrets removes credential values', () => {
@@ -87,8 +102,10 @@ test('full pipeline: import -> ship -> export -> delete', async () => {
   assert.equal(bad.data.completed, false);
   assert.equal(bad.data.stoppedAt, 'source_test');
 
-  // Without confirm, ship stops after verify.
-  const dry = await call('mpb_ship', { designId: id, credentials: { password: 'target-secret' } });
+  // Without confirm, ship stops after verify. Password comes from MPB_CRED_PASSWORD.
+  process.env.MPB_CRED_PASSWORD = 'target-secret';
+  const dry = await call('mpb_ship', { designId: id });
+  delete process.env.MPB_CRED_PASSWORD;
   assert.equal(dry.data.readyToInstall, true, JSON.stringify(dry.data, null, 1));
 
   const shipped = await call('mpb_ship', { designId: id, skipSourceTest: true, confirm: true });
@@ -112,7 +129,8 @@ test('full pipeline: import -> ship -> export -> delete', async () => {
 
 test('authoring from scratch with section items', async () => {
   const { call } = await connect();
-  const created = await call('mpb_create_design', { name: 'Scratch Pack', version: '1.0.0' });
+  const created = await call('mpb_create_design', { name: 'Scratch Pack', version: '1.0.0', description: 'Monitors things: health, plug-ins.' });
+  assert.equal(created.isError, false, JSON.stringify(created.data));
   const id = created.data.id;
   const src = sampleEnvelope().source.source;
   delete src.id;

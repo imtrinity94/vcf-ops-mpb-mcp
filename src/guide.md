@@ -32,6 +32,12 @@ between VCF Operations releases, and Broadcom support does not cover MPB.
   `mpb_import_design` fixes the known ones. Bisect against a known-good export if it still fails.
 - **The live source shape differs from the export shape.** `mpb_set_source` wants what `GET /source` returns, not the envelope's `source.source`.
 - **Per-object PUT can answer 500.** If an object edit fails, export → edit the JSON → re-import is the reliable path.
+- **Live source shape (9.1.1) needs `type: "HTTP"`** on the source, `configuration` and `authentication`, plus
+  `configuration.hostname/port/sslSetting/configurationFields` and `authentication.credentials`. `mpb_set_source` adds them.
+- **Paths are relative to `baseApiPath`.** Leave it empty when the login call and the data calls live under different
+  prefixes (e.g. `iaas/api/login` and `vco/api/...`).
+- **Descriptions accept only letters, digits, spaces and `. , ( )`.** Hyphens and colons are rejected; the tools clean them.
+- **Credentials:** set `MPB_CRED_<LABEL>` (e.g. `MPB_CRED_API_TOKEN`) in the server's environment instead of passing secrets as tool arguments.
 - **Bulk deletes use repeated ids** (`?id=A&id=B`); this server builds that for you.
 
 ## Designs as code
