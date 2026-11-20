@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here, newest first.
 
+## 1.0.2 — 2026-11-20
+
+More fixes from live VCF Operations 9.1.1 testing; first successful source test (session login + test connection) through the MCP.
+
+- Job results: decode the 9.1.1 `actionResult` encoding (gzip bytes read as Latin-1, UTF-8 encoded, then base64) and unwrap the `HTTP_REQUEST_RESPONSE` envelope; job status `SUCCEEDED` counts as success. Previously the source test saved an undecodable blob and the design stayed "Source requires healthy test response".
+- Source ids: credentials, session variables, the session request, release-session request and test request now get ids. Without them 9.1.1 fails source tests with "Unknown error when executing request" and the UI keeps "Make Session" disabled.
+- Items: new requests, objects, relationships and events get a client-side id; 9.1.1 rejects creates without one ("ID must not be null or missing").
+
 ## 1.0.1 — 2026-11-20
 
 First fixes from live testing against VCF Operations 9.1.1.

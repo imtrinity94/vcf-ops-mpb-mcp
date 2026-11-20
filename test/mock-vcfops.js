@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib';
+
 // In-memory VCF Operations stand-in that mimics the documented MPB API behaviour,
 // including its quirks (unsupported header required, query-param delete, persist-to-validate).
 
@@ -8,7 +10,11 @@ const json = (status, body) => new Response(body === undefined ? '' : JSON.strin
 export function createMockVcfOps() {
   const state = { designs: new Map(), actions: new Map(), deployments: new Map(), previews: new Map(), seq: 0, calls: [] };
   const uuid = () => `00000000-0000-4000-8000-${String(++state.seq).padStart(12, '0')}`;
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
+  // 9.1.1 encoding: gzip bytes, read as Latin-1, re-encoded as UTF-8, then base64; wrapped in HTTP_REQUEST_RESPONSE.
+  const b64 = (o) => {
+    const gz = gzipSync(Buffer.from(JSON.stringify({ type: 'HTTP_REQUEST_RESPONSE', status: 'SUCCEEDED', result: o })));
+    return Buffer.from(gz.toString('latin1'), 'utf8').toString('base64');
+  };
 
   const newDesign = (info) => ({
     info: { id: uuid(), name: info.name, description: info.description || '', type: 'HTTP', version: info.version || '1.0.0', installed: false },

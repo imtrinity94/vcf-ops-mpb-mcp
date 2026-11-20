@@ -2,13 +2,15 @@
 // The API is undocumented and unsupported; shapes follow the community research in
 // sentania-labs/vcf-content-factory (MIT) plus defensive handling where it is uncertain.
 
+import { gunzipSync } from 'node:zlib';
+import { randomUUID } from 'node:crypto';
 import { credentialList, normalizeSource } from './envelope.js';
 import { VcfOpsError } from './client.js';
 
 const MPB = '/internal/mpbuilder';
 export const SECTIONS = ['requests', 'objects', 'relationships', 'events'];
 const TERMINAL_ACTION = /COMPLETED|SUCCESS|FAIL|ERROR|CANCEL|ABORT|TIMEOUT/i;
-const ACTION_OK = /COMPLETED_SUCCESSFULLY|^SUCCESS|^COMPLETED$/i;
+const ACTION_OK = /COMPLETED_SUCCESSFULLY|^SUCCESS|^SUCCEEDED$|^COMPLETED$/i;
 
 export class MpbApi {
   constructor(client, { sleep, env } = {}) {
@@ -57,7 +59,7 @@ export class MpbApi {
 
   // POST answers "already exists" when a source is bound; PUT replaces it.
   async setSource(id, input) {
-    const source = normalizeSource(input);
+    const source = normalizeSource(input, { ids: true });
     try {
       return { mode: 'created', result: await this.c.post(`${MPB}/designs/${enc(id)}/source`, source) };
     } catch (err) {
@@ -68,13 +70,14 @@ export class MpbApi {
     }
   }
 
-  replaceSource(id, source) { return this.c.put(`${MPB}/designs/${enc(id)}/source`, source); }
+  replaceSource(id, source) { return this.c.put(`${MPB}/designs/${enc(id)}/source`, normalizeSource(source, { ids: true })); }
 
   // ---- requests / objects / relationships / events -------------------------
   listSection(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}`); }
   getSectionItem(id, section, itemId) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/${enc(itemId)}`); }
   getSectionDefault(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/default`); }
-  createSectionItem(id, section, payload) { return this.c.post(`${MPB}/designs/${enc(id)}/${section}`, payload); }
+  // 9.1.1 rejects new items without a client-supplied id ("ID must not be null or missing").
+  createSectionItem(id, section, payload) { return this.c.post(`${MPB}/designs/${enc(id)}/${section}`, withItemId(section, payload)); }
   updateSectionItem(id, section, payload) { return this.c.put(`${MPB}/designs/${enc(id)}/${section}`, payload); }
   deleteSectionItems(id, section, ids) { return this.c.del(`${MPB}/designs/${enc(id)}/${section}`, { id: ids }); }
 
@@ -266,6 +269,14 @@ export function statusCounts(status) {
 
 function enc(v) { return encodeURIComponent(String(v)); }
 
+function withItemId(section, payload) {
+  const p = structuredClone(payload || {});
+  const inner = section === 'relationships' ? p.relationship : section === 'events' ? p.event : null;
+  if (inner && typeof inner === 'object') { if (!inner.id) inner.id = randomUUID(); }
+  else if (!p.id) p.id = randomUUID();
+  return p;
+}
+
 // MPB 9.1.1 rejects descriptions with hyphens, colons and most punctuation
 // ("contains illegal characters"). Letters, digits, spaces, . , ( ) are accepted.
 export function cleanDescription(text) {
@@ -273,7 +284,10 @@ export function cleanDescription(text) {
 }
 
 function flatResponse(result) {
-  if (result && typeof result === 'object' && !Array.isArray(result)) return { headers: [], ...result };
+  if (result && typeof result === 'object' && !Array.isArray(result)) {
+    const { _jobStatus, _errorMessage, ...rest } = result;
+    return { headers: [], ...rest };
+  }
   return { responseCode: 200, headers: [], body: typeof result === 'string' ? result : JSON.stringify(result ?? '') };
 }
 
@@ -293,13 +307,33 @@ function extractActionResult(body) {
     if (body && (body.responseCode !== undefined || body.dataModelLists)) return body;
     return undefined;
   }
+  return unwrapJobResult(decodeActionResult(raw));
+}
+
+// VCF Operations 9.1.1: actionResult = base64( UTF-8 encoding of the gzip bytes read as Latin-1 ).
+// Older builds: base64(JSON) or plain JSON. Every layer is tried in turn.
+export function decodeActionResult(raw) {
   if (typeof raw !== 'string') return raw;
-  try {
-    const decoded = Buffer.from(raw, 'base64').toString('utf8');
-    return JSON.parse(decoded);
-  } catch {
-    try { return JSON.parse(raw); } catch { return raw; }
+  const tryJson = (t) => { try { return JSON.parse(t); } catch { return undefined; } };
+  let buf;
+  try { buf = Buffer.from(raw, 'base64'); } catch { return tryJson(raw) ?? raw; }
+  const candidates = [buf];
+  const asText = buf.toString('utf8');
+  if (asText.charCodeAt(0) === 0x1f && asText.charCodeAt(1) === 0x8b) candidates.unshift(Buffer.from(asText, 'latin1'));
+  for (const c of candidates) {
+    if (c[0] === 0x1f && c[1] === 0x8b) {
+      try { const j = tryJson(gunzipSync(c).toString('utf8')); if (j !== undefined) return j; } catch { /* next */ }
+    }
   }
+  return tryJson(asText) ?? tryJson(raw) ?? raw;
+}
+
+// An HTTP_REQUEST_RESPONSE wrapper carries the HTTP result in .result.
+function unwrapJobResult(decoded) {
+  if (decoded && typeof decoded === 'object' && decoded.type === 'HTTP_REQUEST_RESPONSE' && decoded.result) {
+    return { ...decoded.result, _jobStatus: decoded.status, _errorMessage: decoded.errorMessage };
+  }
+  return decoded;
 }
 
 function normalizeJob(body, result) {
@@ -307,7 +341,9 @@ function normalizeJob(body, result) {
   const code = result?.responseCode;
   const httpOk = code === undefined || (code >= 200 && code < 300);
   const statusOk = ACTION_OK.test(String(status)) || (!body?.status && result !== undefined);
-  const errorMessage = body?.errorMessage || result?.errorMessage || undefined;
+  const innerStatus = result?._jobStatus;
+  const innerFailed = innerStatus && !ACTION_OK.test(String(innerStatus));
+  const errorMessage = body?.errorMessage || result?.errorMessage || result?._errorMessage || (innerFailed ? `Job status ${innerStatus}` : undefined);
   return { status, ok: statusOk && httpOk && !errorMessage, result, errorMessage, raw: body };
 }
 

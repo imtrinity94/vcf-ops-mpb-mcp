@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 // Helpers for the MPB design exchange format (the JSON the MPB UI's Export button
 // produces and POST /internal/mpbuilder/designs/import accepts).
 //
@@ -150,7 +152,7 @@ export const DEFAULT_CONFIGURATION_FIELDS = [
   { label: 'Minimum VMware Aria Operations Severity', key: 'mpb_min_event_severity', defaultValue: 'Warning', description: 'The minimum event severity to collect.', advanced: true, editable: false, configType: 'SINGLE_SELECTION', options: ['Critical', 'Immediate', 'Warning', 'Info'] },
 ];
 
-export function normalizeSource(input, { exportConfiguration } = {}) {
+export function normalizeSource(input, { exportConfiguration, ids = false } = {}) {
   const src = structuredClone(input || {});
   src.type = src.type || 'HTTP';
 
@@ -189,5 +191,17 @@ export function normalizeSource(input, { exportConfiguration } = {}) {
   src.authentication = auth;
 
   if (!Array.isArray(src.globalHeaders)) src.globalHeaders = [];
+
+  // 9.1.1 runs source tests with a server-side error ("Unknown error when executing request")
+  // when credentials, session variables or session/test requests have no id, and the UI
+  // keeps "Make Session" disabled. Give every one an id.
+  if (ids) {
+    const give = (o) => { if (o && typeof o === 'object' && !o.id) o.id = randomUUID(); };
+    auth.credentials.forEach(give);
+    (auth.sessionSettings?.sessionVariables || []).forEach(give);
+    give(auth.sessionSettings?.getSession);
+    give(auth.sessionSettings?.releaseSession);
+    give(src.testRequest);
+  }
   return src;
 }

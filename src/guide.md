@@ -38,6 +38,10 @@ between VCF Operations releases, and Broadcom support does not cover MPB.
   prefixes (e.g. `iaas/api/login` and `vco/api/...`).
 - **Descriptions accept only letters, digits, spaces and `. , ( )`.** Hyphens and colons are rejected; the tools clean them.
 - **Credentials:** set `MPB_CRED_<LABEL>` (e.g. `MPB_CRED_API_TOKEN`) in the server's environment instead of passing secrets as tool arguments.
+- **Everything needs an id on 9.1.1:** new items, and inside the source every credential, session variable,
+  session request and test request. The tools add them.
+- **Request bodies are HTML-escaped when stored** (`&` becomes `&amp;`). Put form values in `params` instead of a
+  `key=value&key=value` body.
 - **Bulk deletes use repeated ids** (`?id=A&id=B`); this server builds that for you.
 
 ## Designs as code

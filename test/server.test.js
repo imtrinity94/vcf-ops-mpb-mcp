@@ -8,7 +8,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/index.js';
 import { loadConfig } from '../src/config.js';
 import { normalizeSource, sanitizeForImport, scrubSecrets } from '../src/envelope.js';
-import { cleanDescription, credentialEnvName, statusErrors } from '../src/mpb.js';
+import { cleanDescription, credentialEnvName, decodeActionResult, statusErrors } from '../src/mpb.js';
+import { gzipSync } from 'node:zlib';
 import { createMockVcfOps, sampleEnvelope } from './mock-vcfops.js';
 
 async function connect(envOverrides = {}) {
@@ -58,6 +59,15 @@ test('9.1.1 helpers: description cleaning, env names, sections status, source sh
   assert.equal(src.authentication.credentials[0].usage, '${authentication.credentials.password}');
   assert.equal(src.configuration.sslSetting, 'VERIFY');
   assert.equal(src.configuration.configurationFields.length, 7);
+});
+
+test('decodes the 9.1.1 gzip actionResult and adds source ids', () => {
+  const inner = { type: 'HTTP_REQUEST_RESPONSE', status: 'SUCCEEDED', result: { responseCode: 200, body: '{}' } };
+  const mangled = Buffer.from(gzipSync(Buffer.from(JSON.stringify(inner))).toString('latin1'), 'utf8').toString('base64');
+  assert.deepEqual(decodeActionResult(mangled), inner);
+  assert.deepEqual(decodeActionResult(Buffer.from(JSON.stringify(inner)).toString('base64')), inner);
+  const src = normalizeSource({ authentication: { credentialType: 'CUSTOM', credentials: [{ label: 'x' }], sessionSettings: { sessionVariables: [{ key: 't' }], getSession: { path: 'login' } } }, testRequest: { path: 'about' } }, { ids: true });
+  for (const o of [src.authentication.credentials[0], src.authentication.sessionSettings.sessionVariables[0], src.authentication.sessionSettings.getSession, src.testRequest]) assert.ok(o.id);
 });
 
 test('scrubSecrets removes credential values', () => {
