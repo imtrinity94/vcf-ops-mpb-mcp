@@ -6,6 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { credentialList, normalizeSource } from './envelope.js';
 import { VcfOpsError } from './client.js';
+import { isZip, readZipEntries } from './zip.js';
 
 const MPB = '/internal/mpbuilder';
 export const SECTIONS = ['requests', 'objects', 'relationships', 'events'];
@@ -47,8 +48,15 @@ export class MpbApi {
   importDesign(envelope) { return this.c.post(`${MPB}/designs/import`, envelope); }
 
   // Works only once the design is VALID (otherwise 403, apiErrorCode 1518).
-  exportDesign(id) {
-    return this.c.get(`${MPB}/designs/export`, { id, userWillVerifySensitiveInfo: true });
+  async exportDesign(id) {
+    // MPB 8.x answers with JSON; MPB 9.1.x answers with a ZIP holding <design name>.json.
+    const res = await this.c.getRaw(`${MPB}/designs/export`, { id, userWillVerifySensitiveInfo: true });
+    if (res.buffer && isZip(res.buffer)) {
+      const entry = readZipEntries(res.buffer).find((e) => e.name.toLowerCase().endsWith('.json'));
+      if (!entry) throw new Error('Export ZIP holds no .json design file');
+      return JSON.parse(entry.data.toString('utf8'));
+    }
+    return res.json;
   }
 
   // ---- source --------------------------------------------------------------

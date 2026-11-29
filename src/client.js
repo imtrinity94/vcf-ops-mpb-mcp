@@ -85,7 +85,7 @@ export class VcfOpsClient {
     return url;
   }
 
-  async rawFetch(method, path, { query, body, auth = true, headers = {} } = {}) {
+  async rawFetch(method, path, { query, body, auth = true, headers = {}, binary = false } = {}) {
     const url = this.buildUrl(path, query);
     const reqHeaders = { Accept: 'application/json', ...UNSUPPORTED_HEADER, ...headers };
     if (auth) reqHeaders.Authorization = `vRealizeOpsToken ${this.token}`;
@@ -108,6 +108,15 @@ export class VcfOpsClient {
       throw new VcfOpsError(`${method} ${path} failed: ${reason}${tlsHint}`, { method, path });
     } finally {
       clearTimeout(timer);
+    }
+    if (binary) {
+      const buffer = Buffer.from(await res.arrayBuffer());
+      const text = buffer.subarray(0, 4).toString('latin1') === 'PK\u0003\u0004' ? '' : buffer.toString('utf8');
+      let json;
+      if (text) {
+        try { json = JSON.parse(text); } catch { json = undefined; }
+      }
+      return { ok: res.ok, status: res.status, text, json, buffer, headers: res.headers };
     }
     const text = await res.text();
     let json;
@@ -136,6 +145,7 @@ export class VcfOpsClient {
   }
 
   async get(path, query) { return (await this.request('GET', path, { query })).json; }
+  async getRaw(path, query) { return this.request('GET', path, { query, binary: true }); }
   async post(path, body, query) { return (await this.request('POST', path, { body, query })).json; }
   async put(path, body, query) { return (await this.request('PUT', path, { body, query })).json; }
   async del(path, query) { return (await this.request('DELETE', path, { query })).json; }

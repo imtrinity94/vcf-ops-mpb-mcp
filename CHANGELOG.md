@@ -2,6 +2,10 @@
 
 All notable changes to this project are listed here, newest first.
 
+## Unreleased (planned 1.0.3)
+
+- Export: `mpb_export_design` now handles MPB 9.1.1, which answers `/designs/export` with a ZIP holding `<design name>.json`. The ZIP is read in memory (new `src/zip.js`, no extra dependency); MPB 8.x JSON answers still work. Previously the tool failed with "Export did not return a design envelope." New `test/zip.test.js` covers it.
+
 ## 1.0.2 — 2026-11-20
 
 More fixes from live VCF Operations 9.1.1 testing; first successful source test (session login + test connection) through the MCP.
