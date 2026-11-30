@@ -1,0 +1,3239 @@
+{
+  "type": "HTTP",
+  "design": {
+    "design": {
+      "name": "Veeam Backup and Replication",
+      "type": "HTTP",
+      "description": "Monitors Veeam Backup Replication 12.x 13.x through its REST API backup server, repositories, proxies, jobs, job sessions, protected VMs and restore points, and restore sessions",
+      "version": "1.0.0",
+      "opsVersion": "9.1.1.0100.25795063"
+    }
+  },
+  "source": {
+    "source": {
+      "type": "HTTP",
+      "id": "c7155407-046b-4f81-8d02-b317fae56524",
+      "configuration": {
+        "type": "HTTP",
+        "baseApiPath": "",
+        "customConfigs": []
+      },
+      "authentication": {
+        "type": "HTTP",
+        "creds": [
+          {
+            "id": "92312613-d905-4d30-8895-4beec79ca4fc",
+            "label": "vbr_user",
+            "editable": true,
+            "sensitive": false,
+            "usage": "${authentication.credentials.vbr_user}",
+            "description": "Veeam Backup and Replication user (for production, a user with the Veeam Backup Viewer role), e.g. Administrator or DOMAIN\\user"
+          },
+          {
+            "id": "c2805ee6-91a5-46a1-a5d4-3dd7f02c16ca",
+            "label": "vbr_password",
+            "editable": true,
+            "sensitive": true,
+            "usage": "${authentication.credentials.vbr_password}",
+            "description": "Password of that user"
+          }
+        ],
+        "credentialType": "CUSTOM",
+        "sessionSettings": {
+          "sessionVariables": [
+            {
+              "id": "835a21cf-2744-4940-a93a-91f747c2c277",
+              "key": "access_token",
+              "location": "BODY",
+              "path": [
+                "access_token"
+              ],
+              "usage": "${authentication.session.access_token}"
+            }
+          ],
+          "getSession": {
+            "id": "3f61b9dc-1705-442b-8c39-bb2f36c1b312",
+            "name": "Get Session",
+            "path": "api/oauth2/token",
+            "method": "POST",
+            "body": "grant_type=password&username=${authentication.credentials.vbr_user}&password=${authentication.credentials.vbr_password}",
+            "headers": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded",
+                "type": "REQUIRED"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "REQUIRED"
+              },
+              {
+                "key": "x-api-version",
+                "value": "1.3-rev1",
+                "type": "CUSTOM"
+              }
+            ],
+            "params": [],
+            "response": {
+              "result": {
+                "responseCode": 200
+              }
+            }
+          }
+        }
+      },
+      "globalHeaders": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "type": "REQUIRED"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "type": "REQUIRED"
+        },
+        {
+          "key": "x-api-version",
+          "value": "1.3-rev1",
+          "type": "CUSTOM"
+        },
+        {
+          "key": "Authorization",
+          "value": "Bearer ${authentication.session.access_token}",
+          "type": "CUSTOM"
+        }
+      ],
+      "testRequest": {
+        "id": "88a96160-96c6-4653-917d-1d68a97da9ec",
+        "name": "Test Connection",
+        "path": "api/v1/serverInfo",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [],
+        "response": {
+          "result": {
+            "responseCode": 200
+          }
+        }
+      }
+    },
+    "configuration": [
+      {
+        "id": "16c23b08-f320-4dea-afe5-da4ff1eca62f",
+        "label": "Hostname",
+        "key": "mpb_hostname",
+        "defaultValue": "",
+        "description": "The hostname used to connect to the target API.",
+        "advanced": false,
+        "editable": false,
+        "configType": "STRING"
+      },
+      {
+        "id": "d37d2895-5756-403c-9df4-c3d6490a6950",
+        "label": "Port",
+        "key": "mpb_port",
+        "defaultValue": "443",
+        "description": "The port used to connect to the target API.",
+        "advanced": true,
+        "editable": false,
+        "configType": "NUMBER"
+      },
+      {
+        "id": "3bad7de5-adb4-4c14-ab47-78578288122d",
+        "label": "Connection Timeout (s)",
+        "key": "mpb_connection_timeout",
+        "defaultValue": "30",
+        "description": "The maximum number of seconds to wait for a response from the endpoint.",
+        "advanced": true,
+        "editable": false,
+        "configType": "NUMBER"
+      },
+      {
+        "id": "3debacf2-5e3c-4766-b53f-addb9584de6a",
+        "label": "Maximum Concurrent Requests",
+        "key": "mpb_concurrent_requests",
+        "defaultValue": "2",
+        "description": "The maximum number of request that can be run simultaneously.",
+        "advanced": true,
+        "editable": false,
+        "configType": "NUMBER"
+      },
+      {
+        "id": "d7e3d77c-fe2e-4181-8d51-5d134688f102",
+        "label": "Maximum Retries",
+        "key": "mpb_max_retries",
+        "defaultValue": "2",
+        "description": "The maximum number of times a call to an endpoint will be retried if it fails.",
+        "advanced": true,
+        "editable": false,
+        "configType": "NUMBER"
+      },
+      {
+        "id": "a426609c-29ef-40dd-a7e3-cd2ebf075e33",
+        "label": "SSL Configuration",
+        "key": "mpb_ssl_config",
+        "defaultValue": "Verify",
+        "description": "The SSL mode to use when connecting to the target. Can be configured without SSL (No SSL), to use SSL but do not verify the target's certificate (No Verify), or to use SSL and verify the target's certificate (Verify).",
+        "advanced": true,
+        "editable": false,
+        "configType": "SINGLE_SELECTION",
+        "options": [
+          "No Verify",
+          "Verify",
+          "No SSL"
+        ]
+      },
+      {
+        "id": "5028f404-f019-4a41-93f6-dda7938ac342",
+        "label": "Minimum VMware Aria Operations Severity",
+        "key": "mpb_min_event_severity",
+        "defaultValue": "Warning",
+        "description": "The minimum event severity to collect.",
+        "advanced": true,
+        "editable": false,
+        "configType": "SINGLE_SELECTION",
+        "options": [
+          "Critical",
+          "Immediate",
+          "Warning",
+          "Info"
+        ]
+      }
+    ]
+  },
+  "objects": [
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "e4481e44-9df8-4232-b676-ec5055511bf9",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "d9b78d86-7bb3-52f7-b846-fc40e9fe5f12",
+            "metrics": [
+              {
+                "id": "076201ba-8d32-57e5-8b3a-6681aa7b79e0",
+                "label": "Job ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "dedb094f-1197-52df-9085-e01c00da11c3",
+                  "expressionText": "@@@MPB_QUOTE 5812149a-00bf-50f2-8a28-2f274ce7613a @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "5812149a-00bf-50f2-8a28-2f274ce7613a",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "bc4ab95b-d560-5fa4-8dbf-92ea0b1ee897",
+                "label": "Job Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "b4158792-2e4b-5b82-a40a-e208f684c1b7",
+                  "expressionText": "@@@MPB_QUOTE 391976f6-1ad5-5138-9b18-2ae3fe2e10c8 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "391976f6-1ad5-5138-9b18-2ae3fe2e10c8",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "e66908ce-f11a-5a42-aef5-c834b2823828",
+                "label": "Job Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e94d6a2c-9c0e-5103-9b8c-11a262ac65b2",
+                  "expressionText": "@@@MPB_QUOTE 7928bf40-d011-54d0-b393-fffd8dab5a74 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "7928bf40-d011-54d0-b393-fffd8dab5a74",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-type",
+                      "label": "type"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "675330af-974b-53f0-b774-8a043a52a75e",
+                "label": "Description",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e6d05c3b-4d33-5075-8fe3-7da577aedf76",
+                  "expressionText": "@@@MPB_QUOTE 52799661-d3b0-5707-a174-105339ea8aff @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "52799661-d3b0-5707-a174-105339ea8aff",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-description",
+                      "label": "description"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "97dcd4a3-9626-5d05-804b-3f6a65c755cc",
+                "label": "Status",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "8e153c61-8291-5d58-89a4-77d29bb0cdca",
+                  "expressionText": "@@@MPB_QUOTE e1d7eba6-df01-54fc-be6f-7a23a44275eb @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "e1d7eba6-df01-54fc-be6f-7a23a44275eb",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-status",
+                      "label": "status"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "aae6d993-f4fa-5ba4-a987-f48b3d9c3749",
+                "label": "Last Run",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "b2875d83-5ab0-51c1-9c32-3890d652d3a2",
+                  "expressionText": "@@@MPB_QUOTE 99cd977e-5703-5692-a4d3-cf4e372ba675 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "99cd977e-5703-5692-a4d3-cf4e372ba675",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-lastRun",
+                      "label": "lastRun"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "60516a64-1c82-5a64-8c59-8e42367e04a1",
+                "label": "Last Result",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "fd5e0d6e-1cbc-5563-a11d-88e45344007a",
+                  "expressionText": "@@@MPB_QUOTE 2013d880-b8e3-50b0-b0a8-f180b028cc01 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "2013d880-b8e3-50b0-b0a8-f180b028cc01",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-lastResult",
+                      "label": "lastResult"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "09e523ff-1f70-5abf-8ec2-3362d9a2042f",
+                "label": "Next Run",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "fd808b91-012a-5bb3-9a1e-87cd103b0e54",
+                  "expressionText": "@@@MPB_QUOTE 85466b04-af03-50f9-b2b7-8d758d64f184 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "85466b04-af03-50f9-b2b7-8d758d64f184",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-nextRun",
+                      "label": "nextRun"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "5f1e89c8-1a88-566c-a462-0360ebf85a44",
+                "label": "Workload",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "56d71408-df4a-50e6-9693-9521c690b334",
+                  "expressionText": "@@@MPB_QUOTE a52d5f94-c81c-5d83-a772-c18210d3e5f5 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "a52d5f94-c81c-5d83-a772-c18210d3e5f5",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-workload",
+                      "label": "workload"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "afe4aa76-2a96-57f2-9fdb-9a0a6fb1ee55",
+                "label": "Repository ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "8f7e4250-75e1-5f77-ad75-753b35ac0d15",
+                  "expressionText": "@@@MPB_QUOTE 4b124616-d43b-5da1-886e-a29d7c71e11a @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "4b124616-d43b-5da1-886e-a29d7c71e11a",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-repositoryId",
+                      "label": "repositoryId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "61af65ab-3c10-55e7-9705-b471078e0039",
+                "label": "Repository Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "7f011979-1282-5794-9d21-745a225821a0",
+                  "expressionText": "@@@MPB_QUOTE b0a4f6f6-023b-5429-a0a6-e4547e44c99e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "b0a4f6f6-023b-5429-a0a6-e4547e44c99e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-repositoryName",
+                      "label": "repositoryName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "bf0444d6-7222-5d83-958c-132b54e555d4",
+                "label": "Objects",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "985eae67-185b-52a7-8d6d-4a26eb4787cf",
+                  "expressionText": "@@@MPB_QUOTE 154eb7c4-8714-5dd8-9666-aec1a7c7ccd5 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "154eb7c4-8714-5dd8-9666-aec1a7c7ccd5",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-objectsCount",
+                      "label": "objectsCount"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "fef651ac-a3ce-543b-9e8d-3bfbe971dabd",
+                "label": "Last Session ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "5f60b868-71b1-5753-b1fc-4883a702b550",
+                  "expressionText": "@@@MPB_QUOTE 0ef058c6-cb36-5d16-a4fd-8d53ab43f8c4 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "0ef058c6-cb36-5d16-a4fd-8d53ab43f8c4",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-sessionId",
+                      "label": "sessionId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "fa113882-74a2-57e4-8b16-5fabd2ab77a6",
+                "label": "Progress",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "258e8d08-383a-5de7-a051-926b13f7e5d7",
+                  "expressionText": "@@@MPB_QUOTE 4a676f60-fdc8-5254-a0f1-35ab2b6a5468 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "4a676f60-fdc8-5254-a0f1-35ab2b6a5468",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-progressPercent",
+                      "label": "progressPercent"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "%",
+                "groups": []
+              },
+              {
+                "id": "76e5e58c-967e-5d9a-ada1-f6bf19da8dc2",
+                "label": "Last Duration",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "651a0d0b-b92f-500c-aee0-53c062034dfc",
+                  "expressionText": "@@@MPB_QUOTE 2cd82c33-e16d-5deb-a10a-a7ea371de275 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "2cd82c33-e16d-5deb-a10a-a7ea371de275",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-sessionProgress.duration",
+                      "label": "sessionProgress.duration"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "565806bf-f0ae-52bc-ae8a-e9db4ee2e998",
+                "label": "Transferred",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "b184046c-66d2-543b-a3f6-c55b783c5142",
+                  "expressionText": "@@@MPB_QUOTE 3fcde7bb-6ff0-53e9-81d5-c225f29ee0c3 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "3fcde7bb-6ff0-53e9-81d5-c225f29ee0c3",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10004-0000-4000-8000-000000000001-data.*-sessionProgress.transferredSize",
+                      "label": "sessionProgress.transferredSize"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "B",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a10004-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Backup Job",
+          "icon": "ci-cd.svg",
+          "nameMetricExpression": {
+            "id": "0ee5bdce-d93b-5a7a-bd72-ab9d90bbac33",
+            "expressionText": "@@@MPB_QUOTE 86f9d0a9-e860-5249-8660-844f6aed6a36 @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "86f9d0a9-e860-5249-8660-844f6aed6a36",
+                "originType": "METRIC",
+                "originId": "bc4ab95b-d560-5fa4-8dbf-92ea0b1ee897",
+                "label": "Job Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "076201ba-8d32-57e5-8b3a-6681aa7b79e0"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "660d2d58-3abe-4776-a1e7-fb971936191b",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "a14975de-2b70-5a6d-ae8f-7d6f5545fe1d",
+            "metrics": [
+              {
+                "id": "a6213974-3fd2-5d56-b560-f5d3568b4b2b",
+                "label": "Repository ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "f47ccab7-51f7-5774-b54e-ed4ecd5e80de",
+                  "expressionText": "@@@MPB_QUOTE 380707e0-33e1-55b5-9e83-6ea4d0fa1924 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "380707e0-33e1-55b5-9e83-6ea4d0fa1924",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "a861556f-f611-5042-aee0-396fce80ac5f",
+                "label": "Repository Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "0cf40c7a-e515-56b8-9060-803dcb79c269",
+                  "expressionText": "@@@MPB_QUOTE 1488ab38-6998-5ec4-8aeb-9e292517ad0f @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "1488ab38-6998-5ec4-8aeb-9e292517ad0f",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "c14d60d4-4ef8-520f-91fc-70678b0b954d",
+                "label": "Repository Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "d6ff88de-1809-5a17-ad42-92b89f495ff0",
+                  "expressionText": "@@@MPB_QUOTE 2c21caed-4580-533b-a3ac-88514cea9614 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "2c21caed-4580-533b-a3ac-88514cea9614",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-type",
+                      "label": "type"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "1cdb09b7-dfa9-5e27-a372-b6ee1c9d9593",
+                "label": "Description",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "8dd847ce-6f3a-5250-8df3-95356639910a",
+                  "expressionText": "@@@MPB_QUOTE e2504bbc-f058-5cec-b4c0-8d0dccb28e65 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "e2504bbc-f058-5cec-b4c0-8d0dccb28e65",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-description",
+                      "label": "description"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "12c110be-34bf-537d-ba97-2b135c67cb7d",
+                "label": "Host",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "5be2994f-674e-55d6-89fc-32f2c1f44539",
+                  "expressionText": "@@@MPB_QUOTE f7ba0e31-fa5d-5492-9b1d-c5ac57afba47 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "f7ba0e31-fa5d-5492-9b1d-c5ac57afba47",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-hostName",
+                      "label": "hostName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "4f306358-b508-5394-99af-2954dd6b1e1d",
+                "label": "Path",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "791161d0-09da-5371-be62-b487668f3550",
+                  "expressionText": "@@@MPB_QUOTE 8ecc8b83-0ead-57f3-b576-7a69e2feb208 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "8ecc8b83-0ead-57f3-b576-7a69e2feb208",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-path",
+                      "label": "path"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "593e2d4a-07e3-527b-a23d-2bc820e45eb3",
+                "label": "Capacity",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "b3963258-9d49-5536-bd4f-78e71326c430",
+                  "expressionText": "@@@MPB_QUOTE 56c5581e-dce3-5e59-b418-677ac340fc6e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "56c5581e-dce3-5e59-b418-677ac340fc6e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-capacityGB",
+                      "label": "capacityGB"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "GB",
+                "groups": []
+              },
+              {
+                "id": "e8059d98-15e9-5ade-99cf-552fd1d87ce6",
+                "label": "Free Space",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "9b88d8b9-7f21-5b30-a4e0-a23424654955",
+                  "expressionText": "@@@MPB_QUOTE fb8248c1-bdd2-5ca1-82d0-a2a7ed5506b3 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "fb8248c1-bdd2-5ca1-82d0-a2a7ed5506b3",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-freeGB",
+                      "label": "freeGB"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "GB",
+                "groups": []
+              },
+              {
+                "id": "2e099e82-6b51-55a4-a85a-6443ab58c596",
+                "label": "Used Space",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "436e3030-3bdf-5181-8466-ef55372feea5",
+                  "expressionText": "@@@MPB_QUOTE a4465a29-c28d-504a-869f-af389a7de96f @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "a4465a29-c28d-504a-869f-af389a7de96f",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-usedSpaceGB",
+                      "label": "usedSpaceGB"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "GB",
+                "groups": []
+              },
+              {
+                "id": "278ea2b7-edaf-507e-b0c0-333f20f8bd96",
+                "label": "Online",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "d4b79356-f0b6-509e-82e8-007e162d06c8",
+                  "expressionText": "@@@MPB_QUOTE 90a2d609-3c9e-5753-9a44-b9f1f86bd672 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "90a2d609-3c9e-5753-9a44-b9f1f86bd672",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-isOnline",
+                      "label": "isOnline"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "a52472be-2e53-5b33-85a8-ee3e5b57030b",
+                "label": "Out Of Date",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "42c43f3c-d605-54a9-a01a-8690bc72d24c",
+                  "expressionText": "@@@MPB_QUOTE 48b6748b-9e8b-57f3-8711-b712364dd93a @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "48b6748b-9e8b-57f3-8711-b712364dd93a",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10002-0000-4000-8000-000000000001-data.*-isOutOfDate",
+                      "label": "isOutOfDate"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a10002-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Backup Repository",
+          "icon": "data-cluster.svg",
+          "nameMetricExpression": {
+            "id": "8d7a32f3-eba6-5780-85a7-b6d3f28545d9",
+            "expressionText": "@@@MPB_QUOTE 5c902fba-3bf6-5dad-a1a7-089771315b3b @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "5c902fba-3bf6-5dad-a1a7-089771315b3b",
+                "originType": "METRIC",
+                "originId": "a861556f-f611-5042-aee0-396fce80ac5f",
+                "label": "Repository Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "a6213974-3fd2-5d56-b560-f5d3568b4b2b"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "08c8d6b2-953d-4ac0-91a8-d0d691ec1e4e",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "d1ef8656-334b-5a2e-8d53-8d6594adaab1",
+            "metrics": [
+              {
+                "id": "ff1d1fa2-6382-573d-9e35-a0d449cae91b",
+                "label": "Session ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "93f7cb46-10ee-56c0-8012-0f7ffe96b0ad",
+                  "expressionText": "@@@MPB_QUOTE 5e0a9247-f169-5784-90c3-e5b83cca50c8 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "5e0a9247-f169-5784-90c3-e5b83cca50c8",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "ae155351-8b0f-5386-89ad-c7e29591ffde",
+                "label": "Session Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "86924782-d943-560f-8337-68e23b7d5dfe",
+                  "expressionText": "@@@MPB_QUOTE 273ec2e2-7b83-566a-9c98-c6aa8d5a213d @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "273ec2e2-7b83-566a-9c98-c6aa8d5a213d",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "ad5b021e-09c1-5be2-875e-61bd1b9294dc",
+                "label": "Job ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "7d07ab99-129c-5668-ab18-ffb423322597",
+                  "expressionText": "@@@MPB_QUOTE 44d79532-543f-5574-a475-0225129c47bc @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "44d79532-543f-5574-a475-0225129c47bc",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-jobId",
+                      "label": "jobId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "1fe7464c-955e-5b23-a05d-e851427c047c",
+                "label": "Session Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "b40d84ff-7e76-53e8-abf9-b762ab94fe96",
+                  "expressionText": "@@@MPB_QUOTE 3f26939c-52be-572e-b429-24ce739becf9 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "3f26939c-52be-572e-b429-24ce739becf9",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-sessionType",
+                      "label": "sessionType"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "dcf5283a-9a4e-5fbf-89de-4279a1540715",
+                "label": "Started",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e5bf7369-a75c-5c0d-afdf-6dcc3e3ded9e",
+                  "expressionText": "@@@MPB_QUOTE 8cbec599-e40c-5df9-806a-c7e6173c6413 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "8cbec599-e40c-5df9-806a-c7e6173c6413",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-creationTime",
+                      "label": "creationTime"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "d8d3342f-c04f-5ad2-80d8-a11c812b7d08",
+                "label": "Ended",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "a8dd97c1-2aee-500f-a22a-749e4039335c",
+                  "expressionText": "@@@MPB_QUOTE 4cf53853-6673-52cc-9e3a-7af12f9a3458 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "4cf53853-6673-52cc-9e3a-7af12f9a3458",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-endTime",
+                      "label": "endTime"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "dab72ff3-d0bc-5a51-b3fd-ce6e35f6f963",
+                "label": "State",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "b582c316-18b5-530f-8811-af01347a94c2",
+                  "expressionText": "@@@MPB_QUOTE 1a8a573a-5f94-5985-88af-8f9fc05fe3df @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "1a8a573a-5f94-5985-88af-8f9fc05fe3df",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-state",
+                      "label": "state"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "15e987e7-5401-543c-8646-14d8512c8f58",
+                "label": "Progress",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "5819112c-3441-5c71-ba50-728711bc12f5",
+                  "expressionText": "@@@MPB_QUOTE 0ca85aff-46b4-5293-b09b-f64d8ec592f4 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "0ca85aff-46b4-5293-b09b-f64d8ec592f4",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-progressPercent",
+                      "label": "progressPercent"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "%",
+                "groups": []
+              },
+              {
+                "id": "ad1bb7b4-e722-51b7-ba89-30d4e901139c",
+                "label": "Result",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "2fbdd2a8-5267-53f3-8548-8a91ca39b63d",
+                  "expressionText": "@@@MPB_QUOTE 9f114544-02d5-547f-821f-15d16b1e8df0 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "9f114544-02d5-547f-821f-15d16b1e8df0",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-result.result",
+                      "label": "result.result"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "1d892f23-5205-5af2-ba58-01cf822bd3b5",
+                "label": "Message",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "2db63a84-83e3-5773-aad0-6d9b0990040c",
+                  "expressionText": "@@@MPB_QUOTE 5fd205b6-ed60-595f-aad6-a394d26ba6e7 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "5fd205b6-ed60-595f-aad6-a394d26ba6e7",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-result.message",
+                      "label": "result.message"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "f5d37190-d496-5881-a511-9d3f8a709b33",
+                "label": "Canceled",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "d7cc0457-f992-57fa-adab-5ec65f2cb141",
+                  "expressionText": "@@@MPB_QUOTE 1bd064cc-b2cc-57d8-a7a5-16301452a69f @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "1bd064cc-b2cc-57d8-a7a5-16301452a69f",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-result.isCanceled",
+                      "label": "result.isCanceled"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "b3471881-08b9-585c-ba0b-e340a93591be",
+                "label": "Platform",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "c017641d-c817-50bb-a925-05ed94287cf4",
+                  "expressionText": "@@@MPB_QUOTE a0e15990-157e-5974-b62f-c2be28064384 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "a0e15990-157e-5974-b62f-c2be28064384",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-platformName",
+                      "label": "platformName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "f6226792-aed8-52c9-9fa7-98f29cad3b16",
+                "label": "Initiated By",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "aaf9fc56-fdc4-50a7-9d09-f9a44cd8477a",
+                  "expressionText": "@@@MPB_QUOTE 8cc67af2-2c30-51aa-8ebb-e6ca839f0b9c @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "8cc67af2-2c30-51aa-8ebb-e6ca839f0b9c",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10006-0000-4000-8000-000000000001-data.*-initiatedBy",
+                      "label": "initiatedBy"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a10006-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Job Session",
+          "icon": "default.svg",
+          "nameMetricExpression": {
+            "id": "069fb809-4411-5651-988c-71d847a3d9cd",
+            "expressionText": "@@@MPB_QUOTE 9ba871b8-3103-54b6-984d-78c5dd61273e @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "9ba871b8-3103-54b6-984d-78c5dd61273e",
+                "originType": "METRIC",
+                "originId": "ae155351-8b0f-5386-89ad-c7e29591ffde",
+                "label": "Session Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "ff1d1fa2-6382-573d-9e35-a0d449cae91b"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "type": "INTERNAL",
+        "isListObject": false,
+        "metricSets": [
+          {
+            "id": "348a9548-b9f2-5fbc-add3-058377aa7a54",
+            "metrics": [
+              {
+                "id": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+                "label": "Server ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "d365e25f-700e-5b5e-88b5-f9b458fff14a",
+                  "expressionText": "@@@MPB_QUOTE 79d704d8-0c8b-5b9c-a6e6-485bf59f37a8 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "79d704d8-0c8b-5b9c-a6e6-485bf59f37a8",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-vbrId",
+                      "label": "vbrId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "a103d0b4-3a4f-59ce-ab4d-ac6740e01481",
+                "label": "Server Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e9b1d0fa-d10b-5073-88b4-d0cfb417b659",
+                  "expressionText": "@@@MPB_QUOTE c055fd22-3bd9-596d-95e1-846b47908990 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "c055fd22-3bd9-596d-95e1-846b47908990",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "6da281bd-da2a-5e7f-9556-d98430dca455",
+                "label": "Build Version",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "26e0aaa1-fc1a-548d-8e68-2915072ce73a",
+                  "expressionText": "@@@MPB_QUOTE 76dc2b16-3e51-5f3c-95bf-5e471c060fe6 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "76dc2b16-3e51-5f3c-95bf-5e471c060fe6",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-buildVersion",
+                      "label": "buildVersion"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "3588630e-e8d0-5107-a4d5-e43dbccba405",
+                "label": "Platform",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e605eb51-bb26-5eba-8653-0e1390f2545f",
+                  "expressionText": "@@@MPB_QUOTE e3e58613-07d8-5821-ad5a-a073d19b993e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "e3e58613-07d8-5821-ad5a-a073d19b993e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-platform",
+                      "label": "platform"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "5fb74340-eae4-51c9-839a-8101ed60b273",
+                "label": "Database Vendor",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "ba4596bc-986b-56dc-ad46-9511cc2c6115",
+                  "expressionText": "@@@MPB_QUOTE f432a489-cf31-5ecb-9a8d-9141a6718f21 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "f432a489-cf31-5ecb-9a8d-9141a6718f21",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-databaseVendor",
+                      "label": "databaseVendor"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "0f519b0f-78cd-5ca2-9eab-4b5e19717791",
+                "label": "Database Version",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "824489fd-9ca8-53bb-837a-951745336860",
+                  "expressionText": "@@@MPB_QUOTE 0edd8305-34a2-5365-81fe-51b0f7dcde86 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "0edd8305-34a2-5365-81fe-51b0f7dcde86",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10001-0000-4000-8000-000000000001-base-sqlServerVersion",
+                      "label": "sqlServerVersion"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "base",
+            "requestId": "b1a10001-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "6230188a-07a4-5d3d-9fa4-b0abbd816a40",
+            "metrics": [
+              {
+                "id": "88d50e3a-904a-5268-9820-a95eb2b560fe",
+                "label": "License Status",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "196bfaa4-7e8c-5243-89cd-12fba2e247a9",
+                  "expressionText": "@@@MPB_QUOTE da329358-8f93-50d0-bd5c-afb9d3dc48d8 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "da329358-8f93-50d0-bd5c-afb9d3dc48d8",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-status",
+                      "label": "status"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "6512bb5c-fe5c-551c-9e11-8a9cf11abea3",
+                "label": "License Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "f04da564-cf0c-5041-a11a-9601289790ee",
+                  "expressionText": "@@@MPB_QUOTE b7f72893-182e-5c71-b4f6-7c1de17df8b3 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "b7f72893-182e-5c71-b4f6-7c1de17df8b3",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-type",
+                      "label": "type"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "8e4aac36-c8ef-5035-80b9-af7b69f74f5f",
+                "label": "Edition",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "4638fb10-c353-55c5-9740-7c4269d2de49",
+                  "expressionText": "@@@MPB_QUOTE e3eefae0-a652-5ae7-9580-b0fef6b4ac22 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "e3eefae0-a652-5ae7-9580-b0fef6b4ac22",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-edition",
+                      "label": "edition"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "e9aa1dc2-14d0-5f0d-b0d4-e6a09484956b",
+                "label": "Licensed To",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "e19dcafe-5dd4-5b84-9980-bb052de9f7e4",
+                  "expressionText": "@@@MPB_QUOTE 4e8ad2cd-573b-5af9-9478-3d2cb2538fab @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "4e8ad2cd-573b-5af9-9478-3d2cb2538fab",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-licensedTo",
+                      "label": "licensedTo"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "0002649f-b88a-5dd9-8d5f-017278ecf10c",
+                "label": "Licensed Instances",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "b8c49c77-991e-5db8-ac1f-d7c3da3170ba",
+                  "expressionText": "@@@MPB_QUOTE 5bec63aa-d11f-533e-8d20-63c31cc2d824 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "5bec63aa-d11f-533e-8d20-63c31cc2d824",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-instanceLicenseSummary.licensedInstancesNumber",
+                      "label": "instanceLicenseSummary.licensedInstancesNumber"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "11a0138b-86cd-5358-aeed-dde5703bcc13",
+                "label": "Used Instances",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "76b82dff-f656-5d12-b5b8-202ca6d01637",
+                  "expressionText": "@@@MPB_QUOTE beb16ebb-e942-59e7-88ec-2e6311f468be @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "beb16ebb-e942-59e7-88ec-2e6311f468be",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10005-0000-4000-8000-000000000001-base-instanceLicenseSummary.usedInstancesNumber",
+                      "label": "instanceLicenseSummary.usedInstancesNumber"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "base",
+            "requestId": "b1a10005-0000-4000-8000-000000000001"
+          },
+          {
+            "id": "226d4c7b-6265-55e5-b8eb-aa6d4d2c8cc2",
+            "metrics": [
+              {
+                "id": "eace429d-a3ba-5bca-b675-e438836273fe",
+                "label": "Backup Count",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "f2e4fb7e-3cf8-54f4-b701-2a0b0d6eef57",
+                  "expressionText": "@@@MPB_QUOTE dede552c-79bc-5923-8e76-8244c66a3ef5 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "dede552c-79bc-5923-8e76-8244c66a3ef5",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-base-pagination.total",
+                      "label": "pagination.total"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "base",
+            "requestId": "b1a10007-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Backup Server",
+          "icon": "server.svg",
+          "nameMetricExpression": {
+            "id": "1b92b237-8b06-5e9b-81dc-3d7bf95230c3",
+            "expressionText": "@@@MPB_QUOTE f343f772-24d1-5161-b63a-0cd858736c10 @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "f343f772-24d1-5161-b63a-0cd858736c10",
+                "originType": "METRIC",
+                "originId": "a103d0b4-3a4f-59ce-ab4d-ac6740e01481",
+                "label": "Server Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "1d7da8d1-2ecb-5947-9998-b27a85833de2"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "86dfd9f9-82f9-4e5a-a02a-51bbf3c858b3",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "5267f62b-33e0-5edc-abf6-6fef8d56c713",
+            "metrics": [
+              {
+                "id": "4e1402bf-84bc-5c17-ad78-ada37cb47dfa",
+                "label": "Backup ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "22511171-532c-52ad-a127-2495ca99c647",
+                  "expressionText": "@@@MPB_QUOTE 4a8fe243-468e-58b9-9067-0113ec966a0e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "4a8fe243-468e-58b9-9067-0113ec966a0e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "d3614b75-afe2-5a05-b14c-0244519a4857",
+                "label": "Backup Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "59a06921-4518-5826-a158-82a919988bbf",
+                  "expressionText": "@@@MPB_QUOTE 8228149d-062e-5902-9638-f740df1585fc @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "8228149d-062e-5902-9638-f740df1585fc",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "1031f6f8-f871-525a-9a5b-064ffcf5e2de",
+                "label": "Job ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "332cd42e-fd3d-57c4-abb9-e153edefec30",
+                  "expressionText": "@@@MPB_QUOTE cdb6690b-1c3e-569e-8949-4642d6c338d1 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "cdb6690b-1c3e-569e-8949-4642d6c338d1",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-jobId",
+                      "label": "jobId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "9ecb9fd9-4ebf-5501-afac-a61652d3aad2",
+                "label": "Job Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "42d4fd07-9d21-5a5e-86c0-60d409604bcc",
+                  "expressionText": "@@@MPB_QUOTE f56d16b7-9dd1-58c5-ac10-d77212ba2ab6 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "f56d16b7-9dd1-58c5-ac10-d77212ba2ab6",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-jobType",
+                      "label": "jobType"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "6917439e-20c8-5b11-9ed7-a4c629a52766",
+                "label": "Platform",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "faae44a9-d5fd-52fe-aee7-9756da9ebaa5",
+                  "expressionText": "@@@MPB_QUOTE ce4b1871-0520-5421-8098-d3cba718198b @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "ce4b1871-0520-5421-8098-d3cba718198b",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-platformName",
+                      "label": "platformName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "910a0ef0-9ade-5de7-a9c2-a530b8666ad7",
+                "label": "Created",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "84b065e8-326b-581d-ad0b-55b9d8744a33",
+                  "expressionText": "@@@MPB_QUOTE 906cc2e8-0a56-502b-87d3-97fd37217397 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "906cc2e8-0a56-502b-87d3-97fd37217397",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-creationTime",
+                      "label": "creationTime"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "f73a917a-af0d-541f-9817-4d6983a62f49",
+                "label": "Repository ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "ffdc6e9e-86e1-5250-ba30-0db5acedb9ac",
+                  "expressionText": "@@@MPB_QUOTE d2752d65-856f-5b0c-98d1-338da84284fc @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "d2752d65-856f-5b0c-98d1-338da84284fc",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-repositoryId",
+                      "label": "repositoryId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "849abd38-14f5-541f-8381-5e4b6b14b9ed",
+                "label": "Repository Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "5d6688dc-bd67-51f6-8e90-bb840b3cf488",
+                  "expressionText": "@@@MPB_QUOTE 3c98085b-121e-5120-878b-eceb9d28c89e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "3c98085b-121e-5120-878b-eceb9d28c89e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10007-0000-4000-8000-000000000001-data.*-repositoryName",
+                      "label": "repositoryName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a10007-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Backup",
+          "icon": "default.svg",
+          "nameMetricExpression": {
+            "id": "5dd5704a-09b5-5340-bd96-0a8210db009e",
+            "expressionText": "@@@MPB_QUOTE f8cdafa9-fe5d-5338-b825-1e948ae9cdee @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "f8cdafa9-fe5d-5338-b825-1e948ae9cdee",
+                "originType": "METRIC",
+                "originId": "d3614b75-afe2-5a05-b14c-0244519a4857",
+                "label": "Backup Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "4e1402bf-84bc-5c17-ad78-ada37cb47dfa"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "295c64e0-75e9-4c86-a597-458907fe37d1",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "6a0ccf8f-8ffe-5453-9b18-05b446dfd35b",
+            "metrics": [
+              {
+                "id": "5bdf874a-cc57-50b3-add2-80d4fa96d6a3",
+                "label": "Proxy ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "91fae717-f2e1-5f01-9857-2e35569490bf",
+                  "expressionText": "@@@MPB_QUOTE 0142e19e-3d75-522a-ab34-0e3a6bc25811 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "0142e19e-3d75-522a-ab34-0e3a6bc25811",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10003-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "7388c04e-a536-588a-9da5-a4e3a796afaf",
+                "label": "Proxy Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "97409616-55ea-526c-9dab-4f283bff75f1",
+                  "expressionText": "@@@MPB_QUOTE 1829c213-7864-5908-8193-66f745bbc8e4 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "1829c213-7864-5908-8193-66f745bbc8e4",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10003-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "35d0ab4c-c9e0-58f5-8b28-3dc05f811d1c",
+                "label": "Proxy Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "d87d790c-4c97-55f7-bc18-63a570dc40dd",
+                  "expressionText": "@@@MPB_QUOTE e0c8088a-b0c3-5dd4-becb-ce2422c77a81 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "e0c8088a-b0c3-5dd4-becb-ce2422c77a81",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10003-0000-4000-8000-000000000001-data.*-type",
+                      "label": "type"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "d68a2c03-e29d-58ed-91ee-a8a2146d6766",
+                "label": "Description",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "b9a5c902-e724-5a50-9162-1d00f0106384",
+                  "expressionText": "@@@MPB_QUOTE 9ef21de5-47bc-512c-b3b1-b276bc51796e @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "9ef21de5-47bc-512c-b3b1-b276bc51796e",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a10003-0000-4000-8000-000000000001-data.*-description",
+                      "label": "description"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a10003-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Backup Proxy",
+          "icon": "server.svg",
+          "nameMetricExpression": {
+            "id": "e12073b0-90a5-5d1b-a76d-4de6ffd7d03f",
+            "expressionText": "@@@MPB_QUOTE 0e55092d-d07b-5d33-8a8e-e579f9e1a15a @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "0e55092d-d07b-5d33-8a8e-e579f9e1a15a",
+                "originType": "METRIC",
+                "originId": "7388c04e-a536-588a-9da5-a4e3a796afaf",
+                "label": "Proxy Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "5bdf874a-cc57-50b3-add2-80d4fa96d6a3"
+          ]
+        }
+      }
+    },
+    {
+      "object": {
+        "designType": "HTTP",
+        "id": "eb053c06-c825-4e39-9e38-206208d10cbe",
+        "type": "INTERNAL",
+        "isListObject": true,
+        "metricSets": [
+          {
+            "id": "86b4d457-92a4-5325-8dda-30ca5450a4fe",
+            "metrics": [
+              {
+                "id": "ba9f8070-fa38-5329-945e-06fdbae026a4",
+                "label": "Object ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "749dedd2-234b-546c-8130-2d05b0a286ad",
+                  "expressionText": "@@@MPB_QUOTE eaec60f3-42d4-5b0c-ad18-c3a7e3c88719 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "eaec60f3-42d4-5b0c-ad18-c3a7e3c88719",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-id",
+                      "label": "id"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "480ae9e8-a7be-58a6-baa9-db6eb986debc",
+                "label": "Workload Name",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "0dcfac7c-6901-5fb0-994f-7b14751e0050",
+                  "expressionText": "@@@MPB_QUOTE 7ca3e8d5-0743-508d-ad72-612597cf2f92 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "7ca3e8d5-0743-508d-ad72-612597cf2f92",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-name",
+                      "label": "name"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "2107fe25-d067-5aa5-b0ee-d2ea283ebe47",
+                "label": "Workload Type",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "260e08ab-b33d-50da-ba86-a0b81b9e30d2",
+                  "expressionText": "@@@MPB_QUOTE 9fdceec6-e435-5375-945a-ae456e3310db @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "9fdceec6-e435-5375-945a-ae456e3310db",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-type",
+                      "label": "type"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "7ca794c4-90fe-5b04-9c2d-732bdc10185c",
+                "label": "Platform",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "2a3ed757-2afd-5354-a661-be3dfca44647",
+                  "expressionText": "@@@MPB_QUOTE 58c77142-65bf-52ea-8ed4-e9de90ba72e6 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "58c77142-65bf-52ea-8ed4-e9de90ba72e6",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-platformName",
+                      "label": "platformName"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "fa14dfa9-5ad7-523c-af6a-1efa3efba56e",
+                "label": "Platform Object ID",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "3ad71ffa-6548-51ae-b6a5-e9487b28a656",
+                  "expressionText": "@@@MPB_QUOTE df9f7250-46c5-5492-ad25-4ef7bc7a5b88 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "df9f7250-46c5-5492-ad25-4ef7bc7a5b88",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-platformId",
+                      "label": "platformId"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "b6776fa1-bdad-54f0-af31-8e96cd2bf871",
+                "label": "Restore Points",
+                "dataType": "NUMBER",
+                "expression": {
+                  "id": "bc095879-e8af-5c53-91f2-7d19eee8ba60",
+                  "expressionText": "@@@MPB_QUOTE 7724f9d3-ddd1-588c-a80e-96c89d52d782 @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "7724f9d3-ddd1-588c-a80e-96c89d52d782",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-restorePointsCount",
+                      "label": "restorePointsCount"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "METRIC",
+                "unit": "",
+                "groups": []
+              },
+              {
+                "id": "b93e9095-d6f8-5d53-ad80-f61073a98801",
+                "label": "Last Run Failed",
+                "dataType": "STRING",
+                "expression": {
+                  "id": "94d0be2f-775b-57d8-9361-24f074198487",
+                  "expressionText": "@@@MPB_QUOTE 2afb1391-1c5e-58f1-aad5-98b5ef900d0c @@@MPB_QUOTE",
+                  "expressionParts": [
+                    {
+                      "id": "2afb1391-1c5e-58f1-aad5-98b5ef900d0c",
+                      "originType": "ATTRIBUTE",
+                      "originId": "b1a1000c-0000-4000-8000-000000000001-data.*-lastRunFailed",
+                      "label": "lastRunFailed"
+                    }
+                  ]
+                },
+                "isKpi": false,
+                "usage": "PROPERTY",
+                "unit": "",
+                "groups": []
+              }
+            ],
+            "listId": "data.*",
+            "requestId": "b1a1000c-0000-4000-8000-000000000001"
+          }
+        ],
+        "internalObjectInfo": {
+          "objectTypeLabel": "Protected Workload",
+          "icon": "default.svg",
+          "nameMetricExpression": {
+            "id": "1cb920d0-f27c-5703-9584-6d238d090a34",
+            "expressionText": "@@@MPB_QUOTE 348cc165-1d9a-539e-8cf3-7fbb81bf0810 @@@MPB_QUOTE",
+            "expressionParts": [
+              {
+                "id": "348cc165-1d9a-539e-8cf3-7fbb81bf0810",
+                "originType": "METRIC",
+                "originId": "480ae9e8-a7be-58a6-baa9-db6eb986debc",
+                "label": "Workload Name"
+              }
+            ]
+          },
+          "identifierIds": [
+            "ba9f8070-fa38-5329-945e-06fdbae026a4"
+          ]
+        }
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "relationship": {
+        "id": "979f900c-21c8-42ed-be6a-0714fee9e8b3",
+        "name": "Backup Server to Job Session",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "08c8d6b2-953d-4ac0-91a8-d0d691ec1e4e",
+        "parentExpression": {
+          "id": "e05e6b12-1d5d-5746-9061-95be1eaa592f",
+          "expressionText": "vbr@@@MPB_QUOTE c51224b0-b028-57e6-b019-c440904fbc6d @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "c51224b0-b028-57e6-b019-c440904fbc6d",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "f1a930ba-804c-5a33-84ca-206c4c973196",
+          "expressionText": "vbr@@@MPB_QUOTE 340ac084-2b05-5e85-8bed-47b43fe35811 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "340ac084-2b05-5e85-8bed-47b43fe35811",
+              "originType": "METRIC",
+              "originId": "ff1d1fa2-6382-573d-9e35-a0d449cae91b",
+              "label": "Session ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "0a6713f3-6d53-4051-9918-ca54672c3f97",
+        "name": "Backup Job to Job Session",
+        "parentObjectId": "e4481e44-9df8-4232-b676-ec5055511bf9",
+        "childObjectId": "08c8d6b2-953d-4ac0-91a8-d0d691ec1e4e",
+        "parentExpression": {
+          "id": "28bf74df-c632-5026-8953-066b64c3f2f2",
+          "expressionText": "@@@MPB_QUOTE cde15d99-bfc4-578f-a26d-c3c247e2f5cc @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "cde15d99-bfc4-578f-a26d-c3c247e2f5cc",
+              "originType": "METRIC",
+              "originId": "076201ba-8d32-57e5-8b3a-6681aa7b79e0",
+              "label": "Job ID"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "c06c92fc-9786-5cd3-9c1a-a26b7bbb97c6",
+          "expressionText": "@@@MPB_QUOTE b18c3184-fa3f-56b9-9be5-8c423b15d7b7 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "b18c3184-fa3f-56b9-9be5-8c423b15d7b7",
+              "originType": "METRIC",
+              "originId": "ad5b021e-09c1-5be2-875e-61bd1b9294dc",
+              "label": "Job ID"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "49f9b6cd-7ab3-41e5-9486-43caa751edd4",
+        "name": "Backup Server to Backup",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "86dfd9f9-82f9-4e5a-a02a-51bbf3c858b3",
+        "parentExpression": {
+          "id": "9eb2f006-9464-5c7d-8073-c5420f97e37a",
+          "expressionText": "vbr@@@MPB_QUOTE 955c1355-001d-591c-86d5-39aebeeaf879 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "955c1355-001d-591c-86d5-39aebeeaf879",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "6906abf9-b28d-56c3-b298-55dd5a6473aa",
+          "expressionText": "vbr@@@MPB_QUOTE 965045bf-d8c8-5073-9ddd-d09b370dcef4 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "965045bf-d8c8-5073-9ddd-d09b370dcef4",
+              "originType": "METRIC",
+              "originId": "4e1402bf-84bc-5c17-ad78-ada37cb47dfa",
+              "label": "Backup ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "d065dca2-eb8b-4b16-a6c0-857e51478a32",
+        "name": "Backup Job to Backup",
+        "parentObjectId": "e4481e44-9df8-4232-b676-ec5055511bf9",
+        "childObjectId": "86dfd9f9-82f9-4e5a-a02a-51bbf3c858b3",
+        "parentExpression": {
+          "id": "c1c715af-c0a5-5c18-b724-a8de6250100b",
+          "expressionText": "@@@MPB_QUOTE 00d969bb-f4d9-52cc-8b3c-b3e9c7d05796 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "00d969bb-f4d9-52cc-8b3c-b3e9c7d05796",
+              "originType": "METRIC",
+              "originId": "076201ba-8d32-57e5-8b3a-6681aa7b79e0",
+              "label": "Job ID"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "747bcac3-ca66-5a6b-b818-78ce67786e53",
+          "expressionText": "@@@MPB_QUOTE b1797176-7294-54ff-ad91-2fee82a7096f @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "b1797176-7294-54ff-ad91-2fee82a7096f",
+              "originType": "METRIC",
+              "originId": "1031f6f8-f871-525a-9a5b-064ffcf5e2de",
+              "label": "Job ID"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "fea34d3e-6c88-415a-a0e5-ab34e69f3166",
+        "name": "Repository to Backup",
+        "parentObjectId": "660d2d58-3abe-4776-a1e7-fb971936191b",
+        "childObjectId": "86dfd9f9-82f9-4e5a-a02a-51bbf3c858b3",
+        "parentExpression": {
+          "id": "14c62306-5f12-5576-be49-f112cf600cf1",
+          "expressionText": "@@@MPB_QUOTE adb4b77f-ee68-5d05-9afe-90583693768a @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "adb4b77f-ee68-5d05-9afe-90583693768a",
+              "originType": "METRIC",
+              "originId": "a6213974-3fd2-5d56-b560-f5d3568b4b2b",
+              "label": "Repository ID"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "ac040bcf-dac5-54f3-9613-0361ebffdd27",
+          "expressionText": "@@@MPB_QUOTE 7f7770cc-d5ee-5a50-a22d-eee820e22e90 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "7f7770cc-d5ee-5a50-a22d-eee820e22e90",
+              "originType": "METRIC",
+              "originId": "f73a917a-af0d-541f-9817-4d6983a62f49",
+              "label": "Repository ID"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "f2a08752-1d65-4b12-b79e-648cc2c4eec8",
+        "name": "Repository to Backup Job",
+        "parentObjectId": "660d2d58-3abe-4776-a1e7-fb971936191b",
+        "childObjectId": "e4481e44-9df8-4232-b676-ec5055511bf9",
+        "parentExpression": {
+          "id": "d5545ac7-f7f6-5c81-a2dc-73b799c30cd6",
+          "expressionText": "@@@MPB_QUOTE b310ccad-d064-5941-a3a9-145182652c03 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "b310ccad-d064-5941-a3a9-145182652c03",
+              "originType": "METRIC",
+              "originId": "a6213974-3fd2-5d56-b560-f5d3568b4b2b",
+              "label": "Repository ID"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "588f93b0-0d1c-59c3-be9b-47066e563763",
+          "expressionText": "@@@MPB_QUOTE 90693bd9-8916-5dd1-8b08-09186298b8ed @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "90693bd9-8916-5dd1-8b08-09186298b8ed",
+              "originType": "METRIC",
+              "originId": "afe4aa76-2a96-57f2-9fdb-9a0a6fb1ee55",
+              "label": "Repository ID"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "580c35ec-a5d1-4756-ae81-522367bc5bf8",
+        "name": "Backup Server to Backup Job",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "e4481e44-9df8-4232-b676-ec5055511bf9",
+        "parentExpression": {
+          "id": "e4b58baf-08f8-5071-8dfc-0c0d68944581",
+          "expressionText": "vbr@@@MPB_QUOTE cb4c58c7-674d-5eed-9b9a-f521100aee6f @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "cb4c58c7-674d-5eed-9b9a-f521100aee6f",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "7657f1d1-2867-5908-917b-6c0625686502",
+          "expressionText": "vbr@@@MPB_QUOTE 8905aee9-086f-507c-ab2c-8767ee70ebe5 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "8905aee9-086f-507c-ab2c-8767ee70ebe5",
+              "originType": "METRIC",
+              "originId": "076201ba-8d32-57e5-8b3a-6681aa7b79e0",
+              "label": "Job ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "6cc9d588-1b94-4678-993e-b62fb444930f",
+        "name": "Backup Server to Repository",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "660d2d58-3abe-4776-a1e7-fb971936191b",
+        "parentExpression": {
+          "id": "7ccd4e88-804a-5632-bc0c-59da033ac07e",
+          "expressionText": "vbr@@@MPB_QUOTE e1d73114-ed56-5b42-b65e-6867a35465ac @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "e1d73114-ed56-5b42-b65e-6867a35465ac",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "b4f249c9-21f9-5db5-b930-fda663287abd",
+          "expressionText": "vbr@@@MPB_QUOTE 14646ed7-e898-579f-803a-1e8a821c910f @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "14646ed7-e898-579f-803a-1e8a821c910f",
+              "originType": "METRIC",
+              "originId": "a6213974-3fd2-5d56-b560-f5d3568b4b2b",
+              "label": "Repository ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "12894d20-ce52-4b56-9584-608ac00e1059",
+        "name": "Backup Server to Proxy",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "295c64e0-75e9-4c86-a597-458907fe37d1",
+        "parentExpression": {
+          "id": "509430bf-5b7c-5b6d-9ac2-6f339a32c887",
+          "expressionText": "vbr@@@MPB_QUOTE f341c032-6bfb-5ba6-8296-80559688e6ca @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "f341c032-6bfb-5ba6-8296-80559688e6ca",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "b6bc2d84-dd2d-5b33-be98-116ff6892b74",
+          "expressionText": "vbr@@@MPB_QUOTE 158bd410-cf9c-52dd-8c60-e2c21346c61e @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "158bd410-cf9c-52dd-8c60-e2c21346c61e",
+              "originType": "METRIC",
+              "originId": "5bdf874a-cc57-50b3-add2-80d4fa96d6a3",
+              "label": "Proxy ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    },
+    {
+      "relationship": {
+        "id": "c59329bd-a1e1-4cc2-8bb4-c4b975c90dc2",
+        "name": "Backup Server to Protected Workload",
+        "parentObjectId": "e8bc2d86-3917-469c-aaa0-fe1e08776a2c",
+        "childObjectId": "eb053c06-c825-4e39-9e38-206208d10cbe",
+        "parentExpression": {
+          "id": "c40a7155-ed42-570a-b6eb-5e85b5f37d51",
+          "expressionText": "vbr@@@MPB_QUOTE f3087f73-f93d-51f1-ba24-f0fbf54c5732 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "f3087f73-f93d-51f1-ba24-f0fbf54c5732",
+              "originType": "METRIC",
+              "originId": "1d7da8d1-2ecb-5947-9998-b27a85833de2",
+              "label": "Server ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "childExpression": {
+          "id": "04003c5d-dba4-5c0b-a57f-7b0bb8371ad1",
+          "expressionText": "vbr@@@MPB_QUOTE 6bc04908-fb20-5a5e-ba7e-130e9335c532 @@@MPB_QUOTE",
+          "expressionParts": [
+            {
+              "id": "6bc04908-fb20-5a5e-ba7e-130e9335c532",
+              "originType": "METRIC",
+              "originId": "ba9f8070-fa38-5329-945e-06fdbae026a4",
+              "label": "Object ID",
+              "regex": "^()"
+            }
+          ]
+        },
+        "caseSensitive": false
+      }
+    }
+  ],
+  "events": [],
+  "requests": [
+    {
+      "request": {
+        "id": "b1a1000c-0000-4000-8000-000000000001",
+        "name": "Backup Objects",
+        "path": "api/v1/backupObjects",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "1000"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-type",
+                    "label": "type",
+                    "key": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-platformName",
+                    "label": "platformName",
+                    "key": [
+                      "platformName"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-platformId",
+                    "label": "platformId",
+                    "key": [
+                      "platformId"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-restorePointsCount",
+                    "label": "restorePointsCount",
+                    "key": [
+                      "restorePointsCount"
+                    ]
+                  },
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-data.*-lastRunFailed",
+                    "label": "lastRunFailed",
+                    "key": [
+                      "lastRunFailed"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a1000c-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10007-0000-4000-8000-000000000001",
+        "name": "Backups",
+        "path": "api/v1/backups",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "500"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-jobId",
+                    "label": "jobId",
+                    "key": [
+                      "jobId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-jobType",
+                    "label": "jobType",
+                    "key": [
+                      "jobType"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-platformName",
+                    "label": "platformName",
+                    "key": [
+                      "platformName"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-creationTime",
+                    "label": "creationTime",
+                    "key": [
+                      "creationTime"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-repositoryId",
+                    "label": "repositoryId",
+                    "key": [
+                      "repositoryId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-data.*-repositoryName",
+                    "label": "repositoryName",
+                    "key": [
+                      "repositoryName"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10007-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10002-0000-4000-8000-000000000001",
+        "name": "Repository States",
+        "path": "api/v1/backupInfrastructure/repositories/states",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "500"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-type",
+                    "label": "type",
+                    "key": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-description",
+                    "label": "description",
+                    "key": [
+                      "description"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-hostName",
+                    "label": "hostName",
+                    "key": [
+                      "hostName"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-path",
+                    "label": "path",
+                    "key": [
+                      "path"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-capacityGB",
+                    "label": "capacityGB",
+                    "key": [
+                      "capacityGB"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-freeGB",
+                    "label": "freeGB",
+                    "key": [
+                      "freeGB"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-usedSpaceGB",
+                    "label": "usedSpaceGB",
+                    "key": [
+                      "usedSpaceGB"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-isOnline",
+                    "label": "isOnline",
+                    "key": [
+                      "isOnline"
+                    ]
+                  },
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-data.*-isOutOfDate",
+                    "label": "isOutOfDate",
+                    "key": [
+                      "isOutOfDate"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10002-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10001-0000-4000-8000-000000000001",
+        "name": "Server Info",
+        "path": "api/v1/serverInfo",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-platform",
+                    "label": "platform",
+                    "key": [
+                      "platform"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-vbrId",
+                    "label": "vbrId",
+                    "key": [
+                      "vbrId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-buildVersion",
+                    "label": "buildVersion",
+                    "key": [
+                      "buildVersion"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-databaseVendor",
+                    "label": "databaseVendor",
+                    "key": [
+                      "databaseVendor"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-sqlServerVersion",
+                    "label": "sqlServerVersion",
+                    "key": [
+                      "sqlServerVersion"
+                    ]
+                  },
+                  {
+                    "id": "b1a10001-0000-4000-8000-000000000001-base-databaseSchemaVersion",
+                    "label": "databaseSchemaVersion",
+                    "key": [
+                      "databaseSchemaVersion"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10005-0000-4000-8000-000000000001",
+        "name": "License",
+        "path": "api/v1/license",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-status",
+                    "label": "status",
+                    "key": [
+                      "status"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-type",
+                    "label": "type",
+                    "key": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-edition",
+                    "label": "edition",
+                    "key": [
+                      "edition"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-cloudConnect",
+                    "label": "cloudConnect",
+                    "key": [
+                      "cloudConnect"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-licensedTo",
+                    "label": "licensedTo",
+                    "key": [
+                      "licensedTo"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-instanceLicenseSummary.licensedInstancesNumber",
+                    "label": "instanceLicenseSummary.licensedInstancesNumber",
+                    "key": [
+                      "instanceLicenseSummary",
+                      "licensedInstancesNumber"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-instanceLicenseSummary.usedInstancesNumber",
+                    "label": "instanceLicenseSummary.usedInstancesNumber",
+                    "key": [
+                      "instanceLicenseSummary",
+                      "usedInstancesNumber"
+                    ]
+                  },
+                  {
+                    "id": "b1a10005-0000-4000-8000-000000000001-base-autoUpdateEnabled",
+                    "label": "autoUpdateEnabled",
+                    "key": [
+                      "autoUpdateEnabled"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10006-0000-4000-8000-000000000001",
+        "name": "Sessions",
+        "path": "api/v1/sessions",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "100"
+          },
+          {
+            "key": "orderColumn",
+            "value": "CreationTime"
+          },
+          {
+            "key": "orderAsc",
+            "value": "false"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-jobId",
+                    "label": "jobId",
+                    "key": [
+                      "jobId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-sessionType",
+                    "label": "sessionType",
+                    "key": [
+                      "sessionType"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-creationTime",
+                    "label": "creationTime",
+                    "key": [
+                      "creationTime"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-endTime",
+                    "label": "endTime",
+                    "key": [
+                      "endTime"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-state",
+                    "label": "state",
+                    "key": [
+                      "state"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-progressPercent",
+                    "label": "progressPercent",
+                    "key": [
+                      "progressPercent"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-result.result",
+                    "label": "result.result",
+                    "key": [
+                      "result",
+                      "result"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-result.message",
+                    "label": "result.message",
+                    "key": [
+                      "result",
+                      "message"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-result.isCanceled",
+                    "label": "result.isCanceled",
+                    "key": [
+                      "result",
+                      "isCanceled"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-platformName",
+                    "label": "platformName",
+                    "key": [
+                      "platformName"
+                    ]
+                  },
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-data.*-initiatedBy",
+                    "label": "initiatedBy",
+                    "key": [
+                      "initiatedBy"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10006-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10003-0000-4000-8000-000000000001",
+        "name": "Proxies",
+        "path": "api/v1/backupInfrastructure/proxies",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "500"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-data.*-type",
+                    "label": "type",
+                    "key": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-data.*-description",
+                    "label": "description",
+                    "key": [
+                      "description"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10003-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "id": "b1a10004-0000-4000-8000-000000000001",
+        "name": "Job States",
+        "path": "api/v1/jobs/states",
+        "method": "GET",
+        "body": "",
+        "headers": [],
+        "params": [
+          {
+            "key": "limit",
+            "value": "500"
+          }
+        ],
+        "response": {
+          "result": {
+            "responseCode": 200,
+            "dataModelLists": [
+              {
+                "id": "data.*",
+                "label": "data.*",
+                "key": [
+                  "data"
+                ],
+                "attributes": [
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-@@@id",
+                    "label": "@@@id",
+                    "key": [
+                      "@@@id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-id",
+                    "label": "id",
+                    "key": [
+                      "id"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-name",
+                    "label": "name",
+                    "key": [
+                      "name"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-type",
+                    "label": "type",
+                    "key": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-description",
+                    "label": "description",
+                    "key": [
+                      "description"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-status",
+                    "label": "status",
+                    "key": [
+                      "status"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-lastRun",
+                    "label": "lastRun",
+                    "key": [
+                      "lastRun"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-lastResult",
+                    "label": "lastResult",
+                    "key": [
+                      "lastResult"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-nextRun",
+                    "label": "nextRun",
+                    "key": [
+                      "nextRun"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-workload",
+                    "label": "workload",
+                    "key": [
+                      "workload"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-repositoryId",
+                    "label": "repositoryId",
+                    "key": [
+                      "repositoryId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-repositoryName",
+                    "label": "repositoryName",
+                    "key": [
+                      "repositoryName"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-objectsCount",
+                    "label": "objectsCount",
+                    "key": [
+                      "objectsCount"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-sessionId",
+                    "label": "sessionId",
+                    "key": [
+                      "sessionId"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-progressPercent",
+                    "label": "progressPercent",
+                    "key": [
+                      "progressPercent"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-sessionProgress.duration",
+                    "label": "sessionProgress.duration",
+                    "key": [
+                      "sessionProgress",
+                      "duration"
+                    ]
+                  },
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-data.*-sessionProgress.transferredSize",
+                    "label": "sessionProgress.transferredSize",
+                    "key": [
+                      "sessionProgress",
+                      "transferredSize"
+                    ]
+                  }
+                ],
+                "parentListId": "base"
+              },
+              {
+                "id": "base",
+                "key": [],
+                "attributes": [
+                  {
+                    "id": "b1a10004-0000-4000-8000-000000000001-base-pagination.total",
+                    "label": "pagination.total",
+                    "key": [
+                      "pagination",
+                      "total"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

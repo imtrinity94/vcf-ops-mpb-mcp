@@ -138,6 +138,8 @@ Things worth knowing on MPB 9.1.1:
 
 Use `mpb_api_call` to look at raw responses if a tool's summary looks wrong.
 
+Both packs are in [`examples/`](examples/) as exported designs, ready to import. They are first versions, so improvements are welcome.
+
 ## Credits
 
 The MPB API mapping (endpoints, wire format, import quirks, the import → test → preview → verify → install recipe) comes from the research in [sentania-labs/vcf-content-factory](https://github.com/sentania-labs/vcf-content-factory) (MIT). See [NOTICE.md](NOTICE.md). This server is a new implementation and shares no code with it.

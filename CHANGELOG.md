@@ -2,6 +2,10 @@
 
 All notable changes to this project are listed here, newest first.
 
+## Unreleased
+
+- Examples: new `examples/` folder with the two packs built with the MCP, exported by `mpb_export_design` (no credential values): `vcf-orchestrator.json` and `veeam-backup-and-replication.json`, plus a README on importing them, the alerts to recreate and known limits. Not part of the npm package.
+
 ## 1.0.3 — 2026-11-30
 
 Fixes from building two complete packs on VCF Operations 9.1.1 with the MCP: VCF Orchestrator (vRO) and Veeam Backup & Replication 13.
