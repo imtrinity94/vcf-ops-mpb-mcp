@@ -31,5 +31,5 @@ Alert definitions and object icons live in VCF Operations content, not in an MPB
 
 ## Known limits
 
-- **Veeam Community Edition:** the REST API answers 400 "License restrictions apply." for jobs, sessions, repositories, proxies, managed servers, backup objects and restore points. Only server info, licence and backups return data, so the account shows Warning and those objects stay empty. On a licensed server every request works.
+- **Veeam Community Edition:** the REST API answers 400 "License restrictions apply." for jobs, sessions, repositories, proxies, managed servers, backup objects and restore points. Only server info, licence and backups return data, so those objects stay empty (the account may show Warning on the first collection, then Collecting). On a licensed server every request works.
 - **VCF Orchestrator:** `vro/runs` returns the runs VCF Automation knows about. Runs started directly in Orchestrator may be missing.
