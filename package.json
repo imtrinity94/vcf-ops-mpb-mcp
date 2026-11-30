@@ -1,11 +1,11 @@
 {
   "name": "vcf-ops-mpb-mcp",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "MCP server for the VCF Operations Management Pack Builder: design, test, verify, install and export management packs from any AI agent",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/cli.js",
-    "test": "node --test test/server.test.js test/zip.test.js"
+    "test": "node --test test/server.test.js test/zip.test.js test/create.test.js"
   },
   "keywords": [
     "mcp",

@@ -123,7 +123,20 @@ Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-Tested live against VCF Operations 9.1.1 (connection, collectors, design create, source write, status). v1.0.0 was tested against an in-memory mock that follows the documented MPB behaviour (`npm test`). Still to check on a live VCF Operations 9.1.1 lab: the exact response shapes of preview jobs and the per-section POST bodies. Use `mpb_api_call` to look at raw responses if a tool's summary looks wrong.
+Tested live against VCF Operations 9.1.1. Two complete packs were built with it end to end (design, source, requests, objects, relationships, events, preview, verify, install, alerts):
+
+- **VCF Orchestrator** (vRO embedded in VCF Automation 9.1): server, nodes, plug-ins, workflows, workflow runs with their logs as events.
+- **Veeam Backup & Replication 13.1**: backup server, repositories, proxies, jobs, sessions, protected workloads, backups.
+
+Things worth knowing on MPB 9.1.1:
+
+- The source needs a `Content-Type` global header, or every request fails with "Could not run action".
+- MPB stores text HTML-escaped (`&` → `&amp;`). That is decoded at collection time; the MCP decodes it for source tests too.
+- Enter passwords and tokens once in the MPB UI. Re-saving the source through the API with a masked value clears the stored secret.
+- Alerts created through the Suite API must also be enabled in a policy (`PUT /api/alertdefinitions/{id}/enable?policyId=…`).
+- Object type icons are set per VCF Operations instance (Administration → Control Panel → Icons), not inside the pack.
+
+Use `mpb_api_call` to look at raw responses if a tool's summary looks wrong.
 
 ## Credits
 

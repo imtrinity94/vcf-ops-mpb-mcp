@@ -176,7 +176,7 @@ export function registerTools(server, { api, config }) {
 
   tool('mpb_set_source', {
     title: 'Set the design source',
-    description: 'Creates or replaces the HTTP source. Accepts the live GET /source shape or the export envelope\'s source.source shape; it is normalised to the live write shape (type markers, configuration.hostname/port/sslSetting, authentication.credentials, default configurationFields).',
+    description: 'Creates or replaces the HTTP source. Accepts the live GET /source shape or the export envelope\'s source.source shape; it is normalised to the live write shape (type markers, configuration.hostname/port/sslSetting, authentication.credentials, default configurationFields). Saving a sensitive credential with its masked value ("*******") or no value clears the stored secret, so after a password has been entered in the MPB UI, avoid re-saving the source here or pass the real value again. MPB stores text HTML-escaped (& becomes &amp;); that is expected and decoded again at collection time.',
     input: { designId, source: z.record(z.string(), z.any()).describe('HttpSource object') },
     write: true,
   }, async ({ designId: id, source }) => api.setSource(id, source));
@@ -194,6 +194,8 @@ export function registerTools(server, { api, config }) {
       'Creates (POST) or updates (PUT, payload carries its id) a request, object, relationship or event.',
       'Body shapes: requests = HttpRequest; objects = ObjectDefinition; relationships = {existingObjectTypeReferences:[], relationship:{...}}; events = {existingObjectTypeReferences:[], event:{...}}.',
       'Start from mpb_get_item itemId:"default" (new) or an existing item, then edit. Note: per-object PUT is known to answer 500 on some builds; if so, re-import the design instead.',
+      'On create, a request gets an id if it has none (MPB 9.1.1 requires one); objects, relationships and events are sent without a top-level id (MPB assigns it), and an event is created empty and then completed with a PUT, because MPB rejects an event created with its expressions filled in.',
+      'Constant relationships (every child under one parent): use expressionText "x@@@MPB_QUOTE <partId> @@@MPB_QUOTE" on both sides with a METRIC part whose regex is "^()".',
     ].join(' '),
     input: {
       designId, section,

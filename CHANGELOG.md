@@ -2,9 +2,16 @@
 
 All notable changes to this project are listed here, newest first.
 
-## Unreleased (planned 1.0.3)
+## 1.0.3 — 2026-11-30
 
-- Export: `mpb_export_design` now handles MPB 9.1.1, which answers `/designs/export` with a ZIP holding `<design name>.json`. The ZIP is read in memory (new `src/zip.js`, no extra dependency); MPB 8.x JSON answers still work. Previously the tool failed with "Export did not return a design envelope." New `test/zip.test.js` covers it.
+Fixes from building two complete packs on VCF Operations 9.1.1 with the MCP: VCF Orchestrator (vRO) and Veeam Backup & Replication 13.
+
+- Export: `mpb_export_design` now handles MPB 9.1.1, which answers `/designs/export` with a ZIP holding `<design name>.json`. The ZIP is read in memory (new `src/zip.js`, no extra dependency); MPB 8.x JSON answers still work. Previously the tool failed with "Export did not return a design envelope."
+- Source test: MPB stores every string HTML-escaped (`&` becomes `&amp;`). The MPB UI and the collector decode it, but `mpb_test_source` sent the stored text unchanged, so a form-encoded session body such as `grant_type=password&username=…` reached the target as `…&amp;username=…` and the login failed (Veeam: "Value cannot be null (Parameter 'key')"). The source is now decoded before the test job.
+- Source test: no longer writes the source back when a sensitive credential is only known by its masked value. That write cleared the stored secret. The result says to pass the value or save from the MPB UI. A warning notes that MPB 9.1.1 can ignore a sensitive value sent with a test and use the stored one instead.
+- Create: objects, relationships and events are created without a top-level id (MPB 9.1.1 answers "ID must be null or omitted"); requests still get one. Events are created empty and then completed with a PUT, because MPB rejects an event created with its expressions filled in.
+- Tool descriptions: `mpb_set_source` explains the masked-secret and escaping behaviour; `mpb_upsert_item` documents the create rules and the constant-relationship pattern (`^()` regex).
+- Tests: new `test/zip.test.js` and `test/create.test.js`; `npm test` runs all three files (16 tests).
 
 ## 1.0.2 — 2026-11-20
 

@@ -84,8 +84,20 @@ export class MpbApi {
   listSection(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}`); }
   getSectionItem(id, section, itemId) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/${enc(itemId)}`); }
   getSectionDefault(id, section) { return this.c.get(`${MPB}/designs/${enc(id)}/${section}/default`); }
-  // 9.1.1 rejects new items without a client-supplied id ("ID must not be null or missing").
-  createSectionItem(id, section, payload) { return this.c.post(`${MPB}/designs/${enc(id)}/${section}`, withItemId(section, payload)); }
+  // 9.1.1: requests need a client-supplied id ("ID must not be null or missing"), while objects,
+  // relationships and events must be created without one ("ID must be null or omitted").
+  // Events are also rejected when created with filled expressions, so they are created empty and
+  // then completed with a PUT that carries the server-assigned id.
+  async createSectionItem(id, section, payload) {
+    const body = prepareCreate(section, payload);
+    if (section !== 'events') return this.c.post(`${MPB}/designs/${enc(id)}/${section}`, body);
+    const full = body.event || {};
+    const skeleton = { ...body, event: { ...full, message: { expressionText: '', expressionParts: [] }, severity: { expressionText: '', expressionParts: [] }, severityMap: [], eventMatchers: [] } };
+    const created = await this.c.post(`${MPB}/designs/${enc(id)}/events`, skeleton);
+    const eventId = created?.id;
+    if (eventId) await this.c.put(`${MPB}/designs/${enc(id)}/events`, { ...body, event: { ...full, id: eventId } });
+    return created;
+  }
   updateSectionItem(id, section, payload) { return this.c.put(`${MPB}/designs/${enc(id)}/${section}`, payload); }
   deleteSectionItems(id, section, ids) { return this.c.del(`${MPB}/designs/${enc(id)}/${section}`, { id: ids }); }
 
@@ -146,7 +158,7 @@ export class MpbApi {
   async testSource(id, { collectorId, credentials = {}, persist = true, trustedCertificates = [], timeoutMs } = {}) {
     const steps = [];
     const source = await this.getSource(id);
-    const live = structuredClone(source);
+    const live = decodeEntities(structuredClone(source));
 
     live.configuration = live.configuration || {};
     live.configuration.collectorId = await this.pickCollectorUuid(collectorId || live.configuration.collectorId);
@@ -154,15 +166,31 @@ export class MpbApi {
 
     const missingCreds = [];
     const fromEnv = [];
+    const ignoredSensitive = [];
+    let hasSensitive = false; // true when a sensitive credential is only known by its masked stored value
     for (const cred of credentialList(live)) {
       const label = cred.label || cred.key || cred.name;
       const envValue = label ? this.env[credentialEnvName(label)] : undefined;
-      if (label && credentials[label] !== undefined) cred.value = credentials[label];
-      else if (envValue !== undefined && envValue !== '') { cred.value = envValue; fromEnv.push(credentialEnvName(label)); }
-      else if (cred.sensitive && (cred.value === undefined || cred.value === null || cred.value === '')) missingCreds.push(label);
+      const given = label && credentials[label] !== undefined ? credentials[label] : (envValue !== undefined && envValue !== '' ? envValue : undefined);
+      if (cred.sensitive) {
+        // Seen on MPB 9.1.1 (Veeam test, 2026-11-30): a sensitive value sent in the test job was
+        // ignored and the credential's label was substituted, because nothing was stored yet.
+        // The value is still sent, but the reliable path is storing it once in the MPB UI.
+        if (given !== undefined) { cred.value = given; ignoredSensitive.push(label); }
+        else {
+          hasSensitive = true; // only the masked stored value is known
+          if (cred.value === undefined || cred.value === null || cred.value === '') missingCreds.push(label);
+        }
+        continue;
+      }
+      if (given !== undefined) {
+        cred.value = given;
+        if (!(label && credentials[label] !== undefined)) fromEnv.push(credentialEnvName(label));
+      }
     }
     if (fromEnv.length) steps.push({ step: 'credentials', note: `Using values from ${fromEnv.join(', ')}.` });
-    if (missingCreds.length) steps.push({ step: 'credentials', warning: `No value given for sensitive credential(s): ${missingCreds.join(', ')}. The test will use whatever MPB already stores, if anything.` });
+    if (ignoredSensitive.length) steps.push({ step: 'credentials', warning: `MPB 9.1.1 can ignore a value sent for sensitive credential(s) ${ignoredSensitive.join(', ')} and use the stored one instead. If the session step fails with an auth error, enter the value once in the MPB UI (Source, Test Connection, Save).` });
+    if (missingCreds.length) steps.push({ step: 'credentials', warning: `No stored value for sensitive credential(s): ${missingCreds.join(', ')}. Enter them in the MPB UI first.` });
 
     const sessionHolder = live.authentication?.sessionSettings ? live.authentication : (live.sessionSettings ? live : null);
     const job = (testType) => ({ jobType: 'TEST_SOURCE', type: 'HTTP', testType, source: live, additionalTrustedCertificates: trustedCertificates });
@@ -179,7 +207,10 @@ export class MpbApi {
     steps.push({ step: 'TEST_CONNECTION', ...summarizeJob(conn) });
     if (!conn.ok) return { ok: false, steps };
 
-    if (persist) {
+    if (persist && hasSensitive) {
+      // Writing the source back with only the masked value ("*******") clears the stored secret.
+      steps.push({ step: 'persist', note: 'Not saved: a sensitive credential has no value in this call, and writing the source back with the masked value would clear the stored secret. Pass the value, or save the test response from the MPB UI (Source, Test Connection, Save).' });
+    } else if (persist) {
       live.testRequest = live.testRequest || {};
       live.testRequest.response = flatResponse(conn.result);
       await this.replaceSource(id, live);
@@ -277,12 +308,27 @@ export function statusCounts(status) {
 
 function enc(v) { return encodeURIComponent(String(v)); }
 
-function withItemId(section, payload) {
+export function prepareCreate(section, payload) {
   const p = structuredClone(payload || {});
-  const inner = section === 'relationships' ? p.relationship : section === 'events' ? p.event : null;
-  if (inner && typeof inner === 'object') { if (!inner.id) inner.id = randomUUID(); }
-  else if (!p.id) p.id = randomUUID();
+  if (section === 'requests') { if (!p.id) p.id = randomUUID(); return p; }
+  const inner = section === 'relationships' ? p.relationship : section === 'events' ? p.event : p;
+  if (inner && typeof inner === 'object') delete inner.id;
   return p;
+}
+
+// MPB 9.1.1 HTML-escapes every string it stores (& becomes &amp;). The MPB UI and the collector
+// decode it before sending a request; a source test built from GET /source must do the same,
+// or a form body like grant_type=password&username=... reaches the target as ...&amp;username=...
+const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&apos;': "'" };
+export function decodeEntities(value) {
+  if (typeof value === 'string') return value.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/g, (m) => ENTITIES[m]);
+  if (Array.isArray(value)) return value.map(decodeEntities);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) out[k] = decodeEntities(v);
+    return out;
+  }
+  return value;
 }
 
 // MPB 9.1.1 rejects descriptions with hyphens, colons and most punctuation
