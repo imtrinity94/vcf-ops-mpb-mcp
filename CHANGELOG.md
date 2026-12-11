@@ -2,7 +2,16 @@
 
 All notable changes to this project are listed here, newest first.
 
-## Unreleased
+## 1.0.4 — 2026-12-11
+
+Dashboards and views for the packs you build. MPB packs carry objects, metrics and events, but not dashboards or list views, so these now go through VCF Operations' supported Content Management API.
+
+- New tools: `ops_content_export` (export content types such as `DASHBOARDS` and `VIEW_DEFINITIONS` to a local ZIP and list every entry, nested ZIPs included), `ops_content_read` (list a ZIP or read one entry, addressed as `outer.zip!/inner.json`), `ops_content_build` (write a ZIP from text files, or patch entries of an exported one) and `ops_content_import` (import a ZIP and wait for the result; a dry run unless `confirm: true`, hidden in read-only mode).
+- The same ZIP moves content between VCF Operations instances, for example a pack's dashboard from the lab to another environment.
+- Client: multipart uploads (`form` option); the import sends the ZIP as `contentFile`.
+- Tests: new `test/content.test.js` (ZIP build, nested patch, multipart import with status polling); `npm test` runs 19 tests.
+
+## Unreleased (examples, not in the npm package)
 
 - Examples: new `examples/` folder with the two packs built with the MCP, exported by `mpb_export_design` (no credential values): `vcf-orchestrator.json` and `veeam-backup-and-replication.json`, plus a README on importing them, the alerts to recreate and known limits. Not part of the npm package.
 

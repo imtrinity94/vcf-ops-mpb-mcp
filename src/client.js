@@ -85,12 +85,15 @@ export class VcfOpsClient {
     return url;
   }
 
-  async rawFetch(method, path, { query, body, auth = true, headers = {}, binary = false } = {}) {
+  async rawFetch(method, path, { query, body, form, auth = true, headers = {}, binary = false } = {}) {
     const url = this.buildUrl(path, query);
     const reqHeaders = { Accept: 'application/json', ...UNSUPPORTED_HEADER, ...headers };
     if (auth) reqHeaders.Authorization = `vRealizeOpsToken ${this.token}`;
     let payload;
-    if (body !== undefined) {
+    if (form !== undefined) {
+      // multipart/form-data: fetch sets the Content-Type with its boundary.
+      payload = form;
+    } else if (body !== undefined) {
       reqHeaders['Content-Type'] = 'application/json';
       payload = typeof body === 'string' ? body : JSON.stringify(body);
     }

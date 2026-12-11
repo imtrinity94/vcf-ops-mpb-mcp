@@ -37,6 +37,10 @@ An MCP server for the **VCF Operations Management Pack Builder (MPB)**. Any MCP 
 | Ship | `mpb_install`, `mpb_install_status` | Build and install the pack |
 | | `mpb_ship` | Test → preview → verify → install in one call |
 | | `mpb_export_design` | Write the design to a JSON file, credential values removed |
+| Content | `ops_content_export` | Export dashboards, views, alert definitions and other content to a local ZIP (supported Content Management API) |
+| | `ops_content_read` | List a content ZIP or read one entry, nested ZIPs included |
+| | `ops_content_build` | Build a content ZIP from text files, or patch an exported one |
+| | `ops_content_import` | Import a content ZIP into VCF Operations (dry run unless `confirm: true`) |
 | Raw | `mpb_api_call` | Any `/internal/mpbuilder/*` or `/api/*` call |
 
 Resource `mpb://guide` explains the pipeline and the API's quirks to the agent.

@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { VcfOpsError, truncate } from './client.js';
 import { isEnvelope, sanitizeForImport, scrubSecrets, summarizeEnvelope } from './envelope.js';
 import { SECTIONS, designIsValid, statusCounts, statusErrors, summarizeJob } from './mpb.js';
+import { CONTENT_TYPES, ContentApi, buildZip, listZip, patchZip, readZipPath } from './content.js';
 
 const section = z.enum(SECTIONS).describe('Design section: requests, objects, relationships or events');
 const designId = z.string().min(1).describe('MPB design UUID (see mpb_list_designs)');
@@ -370,6 +371,78 @@ export function registerTools(server, { api, config }) {
     steps.push({ step: 'install', ...install });
     const success = /COMPLETED|SUCCESS/i.test(String(install.status)) && !install.errorMessage;
     return { completed: success, steps };
+  });
+
+  // ---------------------------------------------------------------- content (dashboards, views, ...)
+  const content = new ContentApi(api.c);
+  const contentFile = z.string().describe('Path of a content ZIP; relative paths resolve against MPB_DESIGNS_DIR');
+
+  tool('ops_content_export', {
+    title: 'Export VCF Operations content',
+    description: 'Exports VCF Operations content (dashboards, views, alert and symptom definitions, super metrics, ...) with the supported Content Management API and saves the ZIP locally. Returns the saved path and every entry, nested ZIPs included ("outer.zip!/inner.json"). Read entries with ops_content_read. The export holds only content the signed-in user can see.',
+    input: {
+      contentTypes: z.array(z.enum(CONTENT_TYPES)).min(1).describe('What to export, e.g. ["DASHBOARDS","VIEW_DEFINITIONS"]'),
+      file: z.string().optional().describe('Where to save the ZIP (default: content-export-<time>.zip in MPB_DESIGNS_DIR)'),
+    },
+  }, async ({ contentTypes, file }) => {
+    const res = await content.export({ contentTypes });
+    if (!res.ok) return { exported: false, ...res, buffer: undefined };
+    const path = resolvePath(file || `content-export-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, res.buffer);
+    return { exported: true, file: path, bytes: res.buffer.length, state: res.status?.state, entries: listZip(res.buffer) };
+  });
+
+  tool('ops_content_read', {
+    title: 'Read an entry of a content ZIP',
+    description: 'Lists the entries of a local content ZIP, or returns the text of one entry. Nested ZIPs are addressed as "outer.zip!/inner.json".',
+    input: {
+      file: contentFile,
+      entry: z.string().optional().describe('Entry to read; omit to list all entries'),
+      maxChars: z.number().int().positive().optional(),
+    },
+  }, async ({ file, entry, maxChars }) => {
+    const buf = readFileSync(resolvePath(file));
+    if (!entry) return { file: resolvePath(file), entries: listZip(buf) };
+    const data = readZipPath(buf, entry);
+    return { entry, bytes: data.length, text: truncate(data.toString('utf8'), maxChars || config.maxOutputChars - 500) };
+  });
+
+  tool('ops_content_build', {
+    title: 'Build or patch a content ZIP',
+    description: 'Writes a content ZIP locally from text files, for ops_content_import. With baseFile, starts from that ZIP and replaces or adds the given entries; otherwise builds a new ZIP. A path with "!/" goes into a nested ZIP ("dash.zip!/dashboard/dashboard.json"). Nothing is sent to VCF Operations.',
+    input: {
+      file: contentFile,
+      baseFile: z.string().optional().describe('Existing ZIP to start from (for example an export)'),
+      files: z.array(z.object({
+        path: z.string().min(1),
+        content: z.string(),
+        encoding: z.enum(['utf8', 'base64']).optional(),
+      })).min(1),
+    },
+  }, async ({ file, baseFile, files }) => {
+    const buf = baseFile ? patchZip(readFileSync(resolvePath(baseFile)), files) : buildZip(files);
+    const path = resolvePath(file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, buf);
+    return { file: path, bytes: buf.length, entries: listZip(buf) };
+  });
+
+  tool('ops_content_import', {
+    title: 'Import VCF Operations content',
+    description: 'Imports a local content ZIP (as produced by ops_content_export or ops_content_build) with the supported Content Management API and waits for the result. With force (default true) existing content of the same name is overwritten. Without confirm: true it only lists what the ZIP holds.',
+    input: {
+      file: contentFile,
+      force: z.boolean().optional().describe('Overwrite content that already exists (default true)'),
+      confirm,
+    },
+    write: true,
+  }, async ({ file, force = true, confirm: ok }) => {
+    const path = resolvePath(file);
+    const buf = readFileSync(path);
+    if (!ok) return { dryRun: true, file: path, force, entries: listZip(buf), hint: 'Call again with confirm: true to import.' };
+    const res = await content.import(buf, { force, fileName: path.split(/[\\/]/).pop() });
+    return { imported: res.ok, ...res };
   });
 
   // ---------------------------------------------------------------- escape hatch
